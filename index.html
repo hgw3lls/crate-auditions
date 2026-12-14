@@ -2,384 +2,193 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Crate auditions</title>
 <meta name="description" content="Audition crates of music, vote, star, take notes and build final crates together.">
 <meta name="robots" content="noindex">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* layout: crate dividers down the left like tabs in a record bin, the track sheet in the middle,
-   a notes slip on the right, the player along the bottom. Each listener prints in their own ink. */
+/* layout: one column, phone first. A list, a sticky top bar, and one player bar at the bottom that
+   holds every action for the selected track. You are the text colour; other listeners get a colour. */
 :root{
-  --paper:#ECEEE7; --card:#F8F9F4; --ink:#182038; --muted:#5C6580; --line:#C5CABD; --soft:#DFE3D8;
-  --l0:#D4196F; --l1:#0B6CB5; --l2:#0A8A52; --l3:#C9500F; --over:#5B37A6; --star:#D9A400; --warn:#A8480C;
-  --f-display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;
-  --f-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --f-mono:"DM Mono",ui-monospace,Menlo,Consolas,monospace;
-  --me:var(--l0);
+  --bg:#fff; --fg:#111; --mut:#707070; --line:#e7e7e7; --soft:#f3f3f3;
+  --l0:#0b62d6; --l1:#cf4318; --l2:#0a8650; --l3:#8440cc; --warn:#b3261e;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    --paper:#11141E; --card:#1A1F2E; --ink:#E8EBF4; --muted:#98A1BC; --line:#2F3650; --soft:#232941;
-    --l0:#FF62AA; --l1:#56ABF2; --l2:#3ECF8E; --l3:#FF8C52; --over:#A98CFF; --star:#FFD43B; --warn:#FFA05C;
-    color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --paper:#11141E; --card:#1A1F2E; --ink:#E8EBF4; --muted:#98A1BC; --line:#2F3650; --soft:#232941;
-  --l0:#FF62AA; --l1:#56ABF2; --l2:#3ECF8E; --l3:#FF8C52; --over:#A98CFF; --star:#FFD43B; --warn:#FFA05C;
-  color-scheme:dark;
+  :root{ --bg:#0d0d0d; --fg:#f1f1f1; --mut:#8f8f8f; --line:#272727; --soft:#1b1b1b;
+    --l0:#62a8ff; --l1:#ff8b62; --l2:#45cf90; --l3:#b892ff; --warn:#ff7b72; color-scheme:dark; }
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{height:100%;margin:0}
-body{background:var(--paper);color:var(--ink);font:400 14px/1.45 var(--f-body);display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased}
-button,input,textarea,select{font:inherit;color:inherit}
-button{cursor:pointer;-webkit-tap-highlight-color:transparent}
-:focus-visible{outline:2.5px solid var(--me);outline-offset:2px}
-.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-svg.ic{width:14px;height:14px;fill:currentColor;flex:none;display:block}
-h1,h2,h3{margin:0;font-family:var(--f-display);font-weight:800;text-transform:uppercase;letter-spacing:.015em;line-height:.95;text-wrap:balance}
-
-/* header */
-.top{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:10px 16px;border-bottom:2px solid var(--ink);background:var(--card);flex:none}
-.brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--ink);font:800 24px/1 var(--f-display);text-transform:uppercase;letter-spacing:.02em}
-.logo{position:relative;width:30px;height:22px;flex:none}
-.logo i{position:absolute;top:0;width:22px;height:22px;border-radius:50%;mix-blend-mode:multiply}
-.logo i:first-child{left:0;background:var(--l0)} .logo i:last-child{right:0;background:var(--l1)}
-.top nav{display:flex;gap:2px}
-.top nav a{padding:7px 11px;border-radius:3px;color:var(--muted);text-decoration:none;font-weight:600;border:1.5px solid transparent}
-.top nav a:hover{color:var(--ink)}
-.top nav a[aria-current="page"]{color:var(--ink);border-color:var(--ink)}
-.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
-.sync{font:400 12px var(--f-mono);color:var(--muted);display:flex;align-items:center;gap:6px}
-.sync::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--l2)}
-.sync[data-s="saving"]::before{background:var(--star)} .sync[data-s="warn"]::before{background:var(--warn)} .sync[data-s="demo"]::before,.sync[data-s="local"]::before{background:var(--muted)}
-.btn{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-weight:600;font-size:13px;padding:6px 11px;border-radius:3px;white-space:nowrap}
-.btn:hover{background:var(--soft)}
-.btn.pri{background:var(--ink);color:var(--paper)} .btn.pri:hover{opacity:.88}
-.btn.quiet{border-color:var(--line);font-weight:500}
-.btn.danger{border-color:var(--warn);color:var(--warn)}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.who{border-color:var(--me)}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--k,var(--me));flex:none;display:inline-block}
-
-#banner:empty{display:none}
-#banner{flex:none}
-.ban{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:8px 16px;border-bottom:1.5px solid var(--line);background:var(--soft);font-size:13px}
-.ban b{font-family:var(--f-mono);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.08em;border:1.5px solid currentColor;padding:1px 6px;border-radius:2px;color:var(--over)}
-.ban.warn b{color:var(--warn)}
-
-/* main frame */
-main{flex:1;min-height:0;display:flex}
-.view{flex:1;min-width:0;min-height:0}
-.view[hidden]{display:none}
-#v-audition{display:grid;grid-template-columns:264px minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr)}
-.pane{min-height:0;overflow-y:auto;overscroll-behavior:contain}
-.empty{padding:28px 20px;color:var(--muted);max-width:52ch}
-
-/* crate list */
-#crate-list{border-right:2px solid var(--ink);background:var(--card)}
-.pane-h{display:flex;justify-content:space-between;align-items:baseline;padding:12px 14px 8px;font:500 11px var(--f-mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
-.crate{display:grid;gap:5px;width:100%;text-align:left;border:0;border-top:1.5px solid var(--line);background:transparent;padding:10px 14px 11px;position:relative}
-.crate:hover{background:var(--soft)}
-.crate[aria-current="true"]{background:var(--paper);box-shadow:inset 7px 0 0 var(--ink);padding-left:21px}
-.crate .cname{font:800 21px/1 var(--f-display);text-transform:uppercase;letter-spacing:.015em;overflow-wrap:anywhere}
-.crate .cmeta{font:400 11px var(--f-mono);opacity:.75;display:flex;justify-content:space-between;gap:8px}
-.bar{height:4px;background:color-mix(in srgb,currentColor 18%,transparent);border-radius:2px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--me)}
-.tallies{display:flex;flex-wrap:wrap;gap:3px 10px;font:500 11px var(--f-mono)}
-.tal{display:inline-flex;align-items:center;gap:3px;color:var(--k)}
-.tal svg.ic{width:9px;height:9px}
-.stamp{font:500 10px var(--f-mono);text-transform:uppercase;letter-spacing:.08em;border:1.5px solid var(--k,currentColor);color:var(--k,currentColor);padding:0 5px;border-radius:2px;transform:rotate(-2deg);display:inline-block}
-
-/* sheet */
-#sheet{display:flex;flex-direction:column;min-width:0}
-#crate-head{padding:16px 20px 12px;border-bottom:1.5px solid var(--line);flex:none;background:var(--paper)}
-@media (min-height:820px) and (min-width:761px){#crate-head{position:sticky;top:0;z-index:2}}
-#crate-head h1{font-size:clamp(30px,4.2vw,50px)}
-.sub{color:var(--muted);font-size:13px;margin-top:6px;display:flex;flex-wrap:wrap;gap:2px 14px}
-.sub .who-row{display:inline-flex;align-items:center;gap:5px;color:var(--k)}
-.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
-.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:3px;overflow:hidden}
-.seg button{border:0;background:transparent;padding:5px 9px;font:500 12px var(--f-mono)}
-.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-.lbl{font:500 11px var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{border:1.5px solid var(--line);background:transparent;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:500;display:inline-flex;gap:6px;align-items:center}
-.chip span{font-family:var(--f-mono);color:var(--muted)}
-.chip[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)} .chip[aria-pressed="true"] span{color:inherit;opacity:.7}
-.check{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
-.check input{accent-color:var(--ink);width:15px;height:15px;margin:0}
-
-#track-wrap{flex:1}
-ol.tracks{list-style:none;margin:0;padding:0}
-.trk{display:grid;grid-template-columns:auto auto auto minmax(0,1fr) auto auto;align-items:center;gap:4px 8px;padding:6px 20px;border-bottom:1px solid var(--line);min-height:44px}
-.trk:hover{background:var(--card)}
-.trk.playing{background:color-mix(in srgb,var(--me) 11%,var(--card));box-shadow:inset 4px 0 0 var(--me)}
-.trk.noaudio .pbtn{opacity:.3}
-.tt{min-width:0;display:grid;gap:1px}
-.tname{font-weight:500;overflow-wrap:anywhere}
-.tmeta{font:400 11px var(--f-mono);color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
-.tag{border:1px solid var(--line);border-radius:2px;padding:0 5px;color:var(--ink)}
-.tag.over{border-color:var(--over);color:var(--over)} .tag.split{border-color:var(--warn);color:var(--warn)}
-.heard{width:15px;height:15px;border-radius:50%;border:1.7px solid var(--k,var(--me));background:transparent;padding:0;flex:none;display:inline-block}
-.heard.h1{background:linear-gradient(90deg,var(--k,var(--me)) 50%,transparent 50%)}
-.heard.h2{background:var(--k,var(--me))}
-.heard.sm{width:9px;height:9px;border-width:1.4px}
-button.heard{width:22px;height:22px;border-width:2px;margin:0 2px}
-.pbtn{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--ink);background:transparent;display:grid;place-items:center;padding:0}
-.pbtn:hover{background:var(--ink);color:var(--paper)}
-.pbtn.full{background:var(--ink);color:var(--paper)} .pbtn.full:hover{opacity:.85}
-.others{display:flex;gap:8px;align-items:center}
-.om{display:inline-flex;align-items:center;gap:3px;color:var(--k)}
-.om svg.ic{width:11px;height:11px}
-.mine{display:flex;gap:4px}
-.vb{width:32px;height:32px;border:1.5px solid var(--line);border-radius:3px;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0}
-.vb:hover{border-color:var(--ink);color:var(--ink)}
-.vb[aria-pressed="true"]{background:var(--me);border-color:var(--me);color:var(--paper)}
-.vb.st[aria-pressed="true"]{background:var(--star);border-color:var(--star);color:#182038}
-
-/* notes */
-#notes-panel{border-left:2px solid var(--ink);background:var(--card);padding:14px;display:flex;flex-direction:column;gap:12px}
-#notes-panel h2{font-size:22px}
-.verdict{display:flex;gap:6px}
-.verdict button{flex:1;border:1.5px solid var(--line);background:transparent;border-radius:3px;padding:6px 4px;font:500 12px var(--f-mono);text-transform:uppercase;letter-spacing:.06em}
-.verdict button[aria-pressed="true"]{border-color:var(--me);background:var(--me);color:var(--paper)}
-textarea{width:100%;border:1.5px solid var(--line);border-radius:3px;background:var(--paper);padding:10px;resize:vertical;line-height:1.5}
-textarea:focus{border-color:var(--ink);outline:0}
-#note-mine{min-height:190px}
-.hint{color:var(--muted);font-size:12px;margin:0}
-.onote{border-left:3px solid var(--k);padding:2px 0 2px 10px}
-.onote .n{font:500 11px var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--k);display:flex;gap:8px;align-items:center}
-.onote p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
-
-/* final crates */
-#v-final{display:grid;grid-template-columns:minmax(300px,2fr) minmax(0,3fr);grid-template-rows:minmax(0,1fr)}
-#starred{border-right:2px solid var(--ink);background:var(--card)}
-.sec-h{padding:16px 18px 10px;display:grid;gap:10px;border-bottom:1.5px solid var(--line)}
-.sec-h h2{font-size:32px}
-.sec-h .row{margin:0}
-.srow{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:7px 18px;border-bottom:1px solid var(--line)}
-.srow[draggable="true"]{cursor:grab}
-.srow.playing,.sitem.playing{box-shadow:inset 4px 0 0 var(--me);background:color-mix(in srgb,var(--me) 11%,var(--card))}
-.stars{display:inline-flex}
-.stars svg.ic{width:15px;height:15px;color:var(--k);mix-blend-mode:multiply}
-.stars span+span svg.ic{margin-left:-7px}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stars svg.ic,:root:not([data-theme="light"]) .logo i{mix-blend-mode:screen}}
-:root[data-theme="dark"] .stars svg.ic,:root[data-theme="dark"] .logo i{mix-blend-mode:screen}
-.sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;padding:16px 18px;align-items:start}
-.set{border:1.5px solid var(--ink);border-radius:3px;background:var(--card);min-width:0}
-.set.over{outline:3px dashed var(--over);outline-offset:2px}
-.set>header{display:flex;align-items:flex-start;gap:6px;padding:10px 12px;border-bottom:1.5px solid var(--ink)}
-.set h3{font-size:24px;flex:1;overflow-wrap:anywhere}
-.set .cnt{font:400 11px var(--f-mono);color:var(--muted);padding:0 12px 0;margin:8px 0 4px}
-.set ol{list-style:none;margin:0;padding:0}
-.sitem{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;padding:6px 8px 6px 12px;border-top:1px solid var(--line);cursor:grab}
-.sitem.before{box-shadow:inset 0 3px 0 var(--over)}
-.sitem .n{font:400 11px var(--f-mono);color:var(--muted);min-width:1.6em}
-.sitem .acts{display:flex;gap:2px}
-.ib{width:26px;height:26px;border:0;background:transparent;border-radius:3px;display:grid;place-items:center;padding:0;color:var(--muted)}
-.ib:hover{background:var(--soft);color:var(--ink)}
-.drop-hint{margin:0;padding:12px;color:var(--muted);font-size:12px;border-top:1px dashed var(--line)}
-
-/* player */
-#player{flex:none;border-top:2px solid var(--ink);background:var(--card);display:grid;grid-template-columns:auto minmax(120px,1.2fr) minmax(160px,2fr) auto auto;gap:8px 16px;align-items:center;padding:9px 16px}
-#player[hidden]{display:none}
-.p-ctl{display:flex;gap:6px;align-items:center}
-.p-ctl .pbtn.big{width:40px;height:40px;background:var(--ink);color:var(--paper)}
-.p-ctl .pbtn.big svg.ic{width:16px;height:16px}
-.p-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.p-sub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.p-seek{display:flex;align-items:center;gap:8px;font-size:11px}
-.p-seek input{flex:1;min-width:0;accent-color:var(--me);height:18px;margin:0}
-.p-mode{display:flex;align-items:center;gap:8px}
-.pill{font:500 11px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;border:1.5px solid var(--me);color:var(--me);padding:2px 8px;border-radius:99px;white-space:nowrap}
-
-/* dialogs */
-dialog{border:2px solid var(--ink);border-radius:4px;background:var(--card);color:var(--ink);padding:0;width:min(520px,calc(100vw - 32px));max-height:calc(100% - 32px)}
-dialog.wide{width:min(760px,calc(100vw - 32px))}
-dialog:modal{overscroll-behavior:contain}
-dialog::backdrop{background:rgb(10 14 28 / .55);overflow:hidden;overscroll-behavior:contain}
-.dlg{padding:20px;display:grid;gap:14px}
-.dlg h1{font-size:30px}
-.dlg p{margin:0}
-.dlg .acts{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
-.field{display:grid;gap:5px}
-.field input[type="text"]{border:1.5px solid var(--line);border-radius:3px;background:var(--paper);padding:8px 10px;width:100%}
-.field input[type="text"]:focus{border-color:var(--ink);outline:0}
-.opts{display:grid;gap:6px}
-.opt{display:flex;align-items:center;gap:9px;border:1.5px solid var(--line);border-radius:3px;padding:8px 10px;background:transparent;text-align:left;width:100%}
-.opt:hover{border-color:var(--ink)}
-.opt input{accent-color:var(--ink);margin:0;width:15px;height:15px}
-fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
-legend{padding:0;margin-bottom:4px}
-.radio-row{display:flex;flex-wrap:wrap;gap:6px 16px}
-.radio-row label{display:inline-flex;gap:6px;align-items:center}
-.radio-row input{accent-color:var(--ink);margin:0}
-#ex-out{min-height:220px;font:400 12px/1.5 var(--f-mono);white-space:pre}
-pre.code{margin:0;padding:10px;border:1.5px solid var(--line);border-radius:3px;background:var(--paper);font:400 12px/1.5 var(--f-mono);overflow-x:auto}
-.steps{margin:0;padding-left:20px;display:grid;gap:6px}
-details summary{cursor:pointer;font-weight:600}
-details[open] summary{margin-bottom:10px}
+html{-webkit-text-size-adjust:100%}
+body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(140px + env(safe-area-inset-bottom))}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 a{color:inherit}
-kbd{font:500 12px var(--f-mono);border:1.5px solid var(--line);border-bottom-width:3px;border-radius:3px;padding:0 6px;min-width:1.8em;display:inline-block;text-align:center}
-.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+svg.ic{width:16px;height:16px;fill:currentColor;display:block;flex:none}
+.mut{color:var(--mut)} .sm{font-size:13px}
+p{margin:0}
 
-#toasts{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);display:grid;gap:6px;z-index:50;pointer-events:none;width:min(480px,calc(100vw - 32px))}
-.toast{background:var(--ink);color:var(--paper);padding:9px 13px;border-radius:3px;font-size:13px;box-shadow:0 4px 18px rgb(0 0 0 / .25)}
+#top{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:center;gap:2px;padding:calc(4px + env(safe-area-inset-top)) 6px 4px 16px;border-bottom:1px solid var(--line);min-height:52px}
+#lead{flex:1;display:flex;gap:20px;min-width:0}
+#lead a{color:var(--mut);text-decoration:none;font-weight:600;padding:11px 0;white-space:nowrap}
+#lead a[aria-current],#lead a.back{color:var(--fg)}
+.icb{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;flex:none}
+#sync i{width:8px;height:8px;border-radius:50%;background:var(--l2);display:block}
+#sync[data-s="saving"] i{background:var(--mut)}
+#sync[data-s="warn"] i{background:var(--warn)}
+#sync[data-s="local"] i{background:none;border:1.5px solid var(--mut)}
+#who span{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--fg);display:grid;place-items:center;font-size:13px;font-weight:650}
+.ban{padding:9px 16px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line)}
+.ban.warn{color:var(--warn)}
+.lnk{text-decoration:underline;color:var(--fg);padding:4px 0}
+.lnk:disabled{opacity:.35}
+
+ul.list{list-style:none;margin:0;padding:0}
+.row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 16px;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none}
+.g{flex:1;min-width:0;display:grid;gap:2px}
+.cn{font-weight:600;overflow-wrap:anywhere}
+.bar{height:2px;background:var(--line);margin-top:5px}
+.bar i{display:block;height:100%;background:var(--fg)}
+.tn{overflow-wrap:anywhere}
+.t.on{background:var(--soft)} .t.on .tn{font-weight:650}
+.h{width:10px;height:10px;border-radius:50%;border:1.5px solid currentColor;flex:none;display:block}
+.h1{background:linear-gradient(90deg,currentColor 50%,transparent 50%)} .h2{background:currentColor}
+.mk{display:flex;gap:6px;align-items:center;flex:none}
+.mk svg.ic{width:12px;height:12px}
+.o{display:inline-flex;gap:2px;color:var(--k)}
+.row.nb{border-bottom:0}
+.ord{display:flex;gap:18px;padding:0 16px 10px 38px;border-bottom:1px solid var(--line);font-size:14px}
+.empty{padding:48px 16px;display:grid;gap:14px;justify-items:start}
+
+.head{padding:18px 16px 8px;display:grid;gap:10px}
+h1{font-size:26px;line-height:1.15;margin:0;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere;text-wrap:balance}
+.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{border:1.5px solid var(--fg);border-radius:999px;padding:9px 18px;font-weight:600;font-size:15px;min-height:44px;display:inline-flex;align-items:center;gap:8px}
+.btn.pri{background:var(--fg);color:var(--bg)}
+.btn.warn{border-color:var(--warn);color:var(--warn)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:2px}
+.seg button{padding:7px 14px;border-radius:999px;font-size:14px;min-height:36px}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.filt{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:2px 16px 6px;font-size:14px;border-bottom:1px solid var(--line)}
+.filt button{color:var(--mut);padding:9px 0}
+.filt button[aria-pressed="true"]{color:var(--fg);font-weight:650}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 16px 10px;scrollbar-width:none}
+.chip{border:1.5px solid var(--line);border-radius:999px;padding:7px 14px;font-size:14px;white-space:nowrap;min-height:38px;flex:none}
+.chip[aria-pressed="true"]{border-color:var(--fg);background:var(--fg);color:var(--bg)}
+.notes{padding:20px 16px;display:grid;gap:8px}
+textarea,input[type="text"]{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:11px 12px;font-size:16px;line-height:1.45}
+textarea:focus,input[type="text"]:focus{border-color:var(--fg);outline:0}
+#note-mine{min-height:110px;resize:vertical}
+.on-note{padding-left:10px;border-left:2px solid var(--k);white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+.on-note b{display:block;font-size:13px;color:var(--k)}
+
+#player{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#player .in{max-width:640px;margin:0 auto;padding:0 10px 6px}
+#seek{width:100%;margin:0;height:22px;accent-color:var(--fg);display:block}
+.p1{display:flex;align-items:center;gap:10px;padding:0 6px}
+.pt{flex:1;min-width:0}
+#p-title{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#p-sub{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#p-keep{font-size:14px;font-weight:600;text-decoration:underline;padding:10px 4px;white-space:nowrap}
+.p2{display:flex;align-items:center;gap:2px}
+.p2 .sp{flex:1}
+.pb{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
+.pb[aria-pressed="true"],.pb.play{background:var(--fg);color:var(--bg)}
+
+dialog{border:0;padding:0;background:var(--bg);color:var(--fg);width:100%;max-width:640px;margin:auto auto 0;border-radius:18px 18px 0 0;max-height:88%}
+@media (min-width:700px){dialog{margin:auto;border-radius:18px;max-width:480px}}
+dialog:modal{overscroll-behavior:contain}
+dialog::backdrop{background:rgb(0 0 0 / .45);overflow:hidden;overscroll-behavior:contain}
+.dlg{padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px}
+.dlg h2{margin:0;font-size:18px}
+.dlg .acts{justify-content:flex-end}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:13px 0;border-bottom:1px solid var(--line);text-align:left;min-height:50px}
+.mi:last-child{border-bottom:0}
+.mi.warn{color:var(--warn)}
+.mi input{width:20px;height:20px;accent-color:var(--fg);margin:0;flex:none}
+.menu{gap:0}
+fieldset{border:0;padding:0;margin:0}
+legend{padding:0;font-size:13px;color:var(--mut)}
+.field{display:grid;gap:6px}
+.inl{display:flex;gap:8px} .inl input{flex:1;min-width:0}
+pre.code{margin:8px 0 0;padding:10px;border:1px solid var(--line);border-radius:10px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto}
+.steps{margin:8px 0 0;padding-left:20px;display:grid;gap:6px;font-size:14px}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+#toasts{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:6px;z-index:50;pointer-events:none;width:min(440px,calc(100vw - 32px))}
+.toast{background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:12px;font-size:14px}
 .toast.warn{background:var(--warn);color:#fff}
-#dropveil{position:fixed;inset:10px;border:4px dashed var(--over);border-radius:8px;background:color-mix(in srgb,var(--card) 88%,transparent);display:grid;place-items:center;z-index:60;font:800 34px var(--f-display);text-transform:uppercase;pointer-events:none}
-#dropveil[hidden]{display:none}
-
-@media (max-width:1100px){
-  #v-audition{grid-template-columns:230px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
-  #notes-panel{grid-column:1/-1;border-left:0;border-top:2px solid var(--ink);max-height:34vh}
-  #note-mine{min-height:80px}
-}
-@media (max-width:760px){
-  body{overflow:auto;height:auto;min-height:100%}
-  main{display:block}
-  #v-audition,#v-final{display:block}
-  .pane{overflow:visible}
-  #crate-list{border-right:0;border-bottom:2px solid var(--ink);display:flex;overflow-x:auto}
-  #crate-list .pane-h{display:none}
-  .crate{min-width:200px;border-top:0;border-right:1.5px solid var(--line)}
-  #notes-panel{max-height:none}
-  #starred{border-right:0;border-bottom:2px solid var(--ink)}
-  .trk{grid-template-columns:auto auto auto minmax(0,1fr) auto;padding:6px 14px}
-  .trk .others{grid-column:4;grid-row:2}
-  .trk .mine{grid-row:1/3;grid-column:5;align-self:center}
-  #player{position:sticky;bottom:0;grid-template-columns:auto minmax(0,1fr);}
-  .p-seek,.p-mode,#player .mine{grid-column:1/-1}
-  .tools{margin-left:0}
-}
-@media (prefers-reduced-motion:no-preference){
-  .toast{animation:pop .18s ease-out}
-  @keyframes pop{from{opacity:0;transform:translateY(6px)}}
-}
+#dropveil{position:fixed;inset:10px;border:3px dashed var(--fg);border-radius:18px;background:color-mix(in srgb,var(--bg) 90%,transparent);display:grid;place-items:center;z-index:60;font-weight:700;font-size:20px;pointer-events:none}
 </style>
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="#audition"><span class="logo" aria-hidden="true"><i></i><i></i></span>Crate auditions</a>
-  <nav aria-label="Views">
-    <a href="#audition" data-nav="audition">Audition</a>
-    <a href="#final" data-nav="final">Starred &amp; final crates</a>
-  </nav>
-  <div class="tools">
-    <span class="sync" id="sync" data-s="local">Starting</span>
-    <button class="btn who" id="who" data-act="who" title="Switch listener"></button>
-    <button class="btn" data-act="load">Load music folder</button>
-    <button class="btn" data-act="export">Export</button>
-    <button class="btn" data-act="sync">Share &amp; sync</button>
-    <button class="btn quiet" data-act="keys" aria-label="Keyboard shortcuts">?</button>
-  </div>
+<header id="top">
+  <nav id="lead" aria-label="Views"></nav>
+  <button class="icb" id="sync" data-act="sync" data-s="local"><i></i><span class="sr" id="sync-t"></span></button>
+  <button class="icb" id="who" data-act="who" aria-label="Switch listener"></button>
+  <button class="icb" data-act="menu" aria-label="Menu"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="2.5" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="13.5" cy="8" r="1.6"/></svg></button>
 </header>
 <div id="banner"></div>
+<main id="main"></main>
 
-<main>
-  <section class="view" id="v-audition">
-    <aside class="pane" id="crate-list" aria-label="Crates"></aside>
-    <div class="pane" id="sheet">
-      <div id="crate-head"></div>
-      <div id="track-wrap"></div>
-    </div>
-    <aside class="pane" id="notes-panel" aria-label="Crate notes"></aside>
-  </section>
-  <section class="view" id="v-final" hidden>
-    <div class="pane" id="starred"></div>
-    <div class="pane" id="sets-pane"></div>
-  </section>
-</main>
-
-<footer id="player" hidden>
-  <div class="p-ctl">
-    <button class="pbtn" data-act="prev" aria-label="Previous track"></button>
-    <button class="pbtn big" data-act="toggle" id="p-toggle" aria-label="Play or pause"></button>
-    <button class="pbtn" data-act="next" aria-label="Next track"></button>
-  </div>
-  <div style="min-width:0"><div class="p-title" id="p-title"></div><div class="p-sub mono" id="p-sub"></div></div>
-  <div class="p-seek mono"><span id="p-cur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in track"><span id="p-dur">0:00</span></div>
-  <div class="p-mode"><span class="pill" id="p-mode"></span><button class="btn quiet" data-act="keep" id="p-keep">Keep listening</button></div>
-  <div class="mine" id="p-vote"></div>
-</footer>
+<footer id="player" hidden><div class="in">
+  <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in track">
+  <div class="p1"><div class="pt"><span id="p-title"></span><span id="p-sub"></span></div><button id="p-keep" data-act="keep">Keep listening</button></div>
+  <div class="p2" id="p-ctl"></div>
+</div></footer>
 <audio id="au" preload="auto"></audio>
 
+<dialog id="d-menu" closedby="any" aria-label="Menu"><div class="dlg menu" id="menu-body"></div></dialog>
+
 <dialog id="d-who" closedby="any" aria-labelledby="who-t"><div class="dlg">
-  <h1 id="who-t">Who's listening?</h1>
-  <p>Votes, stars and notes are kept per listener, so each of you can go through the crates on your own.</p>
-  <div class="opts" id="who-list"></div>
-  <form id="who-form" class="field"><label class="lbl" for="who-name">Add a listener</label>
-    <div style="display:flex;gap:8px"><input type="text" id="who-name" maxlength="30" placeholder="Your name" autocomplete="off"><button class="btn pri" type="submit">Add</button></div></form>
+  <h2 id="who-t">Who's listening?</h2>
+  <div id="who-list"></div>
+  <form id="who-form" class="inl"><input type="text" id="who-name" maxlength="30" placeholder="Add your name" aria-label="Add a listener" autocomplete="off"><button class="btn pri" type="submit">Add</button></form>
 </div></dialog>
 
 <dialog id="d-load" closedby="any" aria-labelledby="load-t"><div class="dlg">
-  <h1 id="load-t">Load your music</h1>
-  <p>Choose the folder that holds your crate folders. Each sub-folder becomes a crate. You can also drop the folder anywhere on this page.</p>
-  <p class="hint">Audio plays straight from this device and is never uploaded. Only crate and track names, votes, stars and notes are saved. Choose the folder again each time you open the app.</p>
-  <div class="acts" style="justify-content:flex-start"><button class="btn pri" data-act="pick-folder" autofocus>Choose folder</button></div>
-  <div class="field"><label class="lbl" for="loose-name">Or add loose files to a crate named</label>
-    <div style="display:flex;gap:8px"><input type="text" id="loose-name" maxlength="60" value="Loose tracks"><button class="btn" data-act="pick-files">Choose files</button></div></div>
-  <div class="acts"><form method="dialog"><button class="btn quiet">Close</button></form></div>
+  <h2 id="load-t">Load music</h2>
+  <p class="sm mut">Pick the folder that holds your crate folders. Each sub-folder becomes a crate. Audio stays on this device, so pick it again each visit.</p>
+  <div class="acts" style="justify-content:flex-start"><button class="btn pri" data-act="pick-folder">Choose folder</button><button class="btn" data-act="pick-files">Choose files</button></div>
+  <div class="field"><label class="sm mut" for="loose-name">Loose files go into a crate named</label><input type="text" id="loose-name" maxlength="60" value="Loose tracks"></div>
 </div></dialog>
 
-<dialog id="d-export" class="wide" closedby="any" aria-labelledby="ex-t"><div class="dlg">
-  <h1 id="ex-t">Export</h1>
-  <fieldset><legend class="lbl">What</legend><div class="radio-row" id="ex-scope"></div></fieldset>
-  <fieldset><legend class="lbl">Format</legend><div class="radio-row">
-    <label><input type="radio" name="ex-fmt" id="ex-md" value="md" checked> Readable notes (Markdown)</label>
-    <label><input type="radio" name="ex-fmt" id="ex-csv" value="csv"> Spreadsheet (CSV)</label>
-    <label><input type="radio" name="ex-fmt" id="ex-json" value="json"> Full backup (JSON)</label></div></fieldset>
-  <textarea id="ex-out" readonly aria-label="Export preview"></textarea>
-  <div class="acts"><form method="dialog"><button class="btn quiet">Close</button></form>
-    <button class="btn" data-act="ex-copy">Copy text</button><button class="btn pri" data-act="ex-save" id="ex-save">Download file</button></div>
-</div></dialog>
-
-<dialog id="d-keys" closedby="any" aria-labelledby="keys-t"><div class="dlg">
-  <h1 id="keys-t">Keyboard shortcuts</h1>
-  <div class="keys">
-    <kbd>Space</kbd><span>Play or pause</span>
-    <kbd>A</kbd><span>Audition the unheard tracks in this crate</span>
-    <kbd>K</kbd><span>Keep listening (turn an audition into a full listen)</span>
-    <kbd>N</kbd><span>Next track</span><kbd>P</kbd><span>Previous track</span>
-    <kbd>U</kbd><span>Upvote the playing track</span><kbd>D</kbd><span>Downvote the playing track</span>
-    <kbd>S</kbd><span>Star the playing track</span>
-    <kbd>←</kbd><span>Back 10 seconds</span><kbd>→</kbd><span>Forward 10 seconds</span>
-  </div>
-  <div class="acts"><form method="dialog"><button class="btn pri" autofocus>Done</button></form></div>
+<dialog id="d-export" closedby="any" aria-labelledby="ex-t"><div class="dlg">
+  <h2 id="ex-t">Export</h2>
+  <fieldset><legend>What</legend><div id="ex-scope"></div></fieldset>
+  <fieldset><legend>Format</legend>
+    <label class="mi"><span>Readable notes (Markdown)</span><input type="radio" name="ex-fmt" id="ex-md" value="md" checked></label>
+    <label class="mi"><span>Spreadsheet (CSV)</span><input type="radio" name="ex-fmt" id="ex-csv" value="csv"></label>
+    <label class="mi"><span>Full backup (JSON)</span><input type="radio" name="ex-fmt" id="ex-json" value="json"></label></fieldset>
+  <div class="acts"><button class="btn" data-act="ex-copy">Copy</button><button class="btn pri" data-act="ex-save">Download</button></div>
 </div></dialog>
 
 <dialog id="d-confirm" aria-labelledby="cf-t"><form method="dialog" class="dlg">
-  <h1 id="cf-t"></h1><p id="cf-b"></p>
-  <div class="acts"><button class="btn" value="no" autofocus>Cancel</button><button class="btn danger" value="yes" id="cf-ok"></button></div>
+  <h2 id="cf-t"></h2><p id="cf-b" class="mut"></p>
+  <div class="acts"><button class="btn" value="no" autofocus>Cancel</button><button class="btn warn" value="yes" id="cf-ok"></button></div>
 </form></dialog>
 
 <dialog id="d-text" closedby="any" aria-labelledby="tx-t"><form class="dlg" id="tx-form">
-  <h1 id="tx-t"></h1>
-  <div class="field"><label class="lbl" for="tx-in" id="tx-l"></label><input type="text" id="tx-in" maxlength="60" autocomplete="off"></div>
+  <h2 id="tx-t"></h2>
+  <input type="text" id="tx-in" maxlength="60" autocomplete="off" aria-labelledby="tx-t">
   <div class="acts"><button class="btn" type="button" data-act="tx-cancel">Cancel</button><button class="btn pri" type="submit" id="tx-ok">Save</button></div>
 </form></dialog>
 
 <dialog id="d-addto" closedby="any" aria-labelledby="at-t"><div class="dlg">
-  <h1 id="at-t">Add to a final crate</h1>
-  <p id="at-track" class="hint"></p>
-  <div class="opts" id="at-list"></div>
-  <form id="at-form" class="field"><label class="lbl" for="at-name">New final crate</label>
-    <div style="display:flex;gap:8px"><input type="text" id="at-name" maxlength="60" placeholder="Dinner, After cake, Dance late" autocomplete="off"><button class="btn" type="submit">Create and add</button></div></form>
-  <div class="acts"><form method="dialog"><button class="btn pri">Done</button></form></div>
+  <h2 id="at-t">Final crates</h2>
+  <p id="at-track" class="sm mut"></p>
+  <div id="at-list"></div>
+  <form id="at-form" class="inl"><input type="text" id="at-name" maxlength="60" placeholder="New crate, like Dinner" aria-label="New final crate" autocomplete="off"><button class="btn" type="submit">Add</button></form>
 </div></dialog>
 
-<dialog id="d-sync" class="wide" closedby="any" aria-labelledby="sy-t"><div class="dlg" id="sy-body"></div></dialog>
+<dialog id="d-sync" closedby="any" aria-labelledby="sy-t"><div class="dlg" id="sy-body"></div></dialog>
 
 <input type="file" id="pick-folder" webkitdirectory multiple hidden>
 <input type="file" id="pick-files" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.aif,.aiff" hidden>
 <div id="toasts" aria-live="polite"></div>
-<div id="dropveil" hidden>Drop your crates folder</div>
+<div id="dropveil" hidden>Drop your music folder</div>
 
 <script>
 'use strict';
@@ -402,60 +211,38 @@ const IC = {
   up: svg('<path d="M8 2.5l6.2 10.5H1.8z"/>'), down: svg('<path d="M8 13.5L1.8 3h12.4z"/>'),
   star: svg('<path d="M8 1.2l2.1 4.4 4.8.6-3.5 3.3.9 4.8L8 12l-4.3 2.3.9-4.8L1.1 6.2l4.8-.6z"/>'),
   play: svg('<path d="M4.5 2.5v11l9-5.5z"/>'), pause: svg('<path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z"/>'),
-  aud: svg('<path d="M2.5 3.5v9L9 8z"/><path d="M10.5 4.5h1.6v7h-1.6zM13.2 6h1.5v4h-1.5z"/>'),
-  next: svg('<path d="M3 2.5v11L10.5 8zM11 2.5h2.2v11H11z"/>'), prev: svg('<path d="M13 2.5v11L5.5 8zM2.8 2.5H5v11H2.8z"/>'),
-  x: svg('<path d="M3.3 4.4l1.1-1.1L8 6.9l3.6-3.6 1.1 1.1L9.1 8l3.6 3.6-1.1 1.1L8 9.1l-3.6 3.6-1.1-1.1L6.9 8z"/>'),
-  arrU: svg('<path d="M8 3.5l5 5-1.1 1.1L8.8 6.5V13H7.2V6.5L4.1 9.6 3 8.5z"/>'), arrD: svg('<path d="M8 12.5l-5-5 1.1-1.1 3.1 3.1V3h1.6v6.5l3.1-3.1L13 7.5z"/>'),
-  edit: svg('<path d="M11.3 2.2l2.5 2.5-7.6 7.6-3.2.7.7-3.2z"/>'),
+  next: svg('<path d="M3 2.5v11L10.5 8zM11 2.5h2.2v11H11z"/>'),
+  plus: svg('<path d="M7.1 2h1.8v5.1H14v1.8H8.9V14H7.1V8.9H2V7.1h5.1z"/>'),
 };
-function toast(msg, kind) { const t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg; $('#toasts').append(t); setTimeout(() => t.remove(), kind ? 6500 : 3600); }
+function toast(msg, kind) { const t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg; $('#toasts').append(t); setTimeout(() => t.remove(), kind ? 6500 : 3200); }
 function openDlg(id) { const d = $('#' + id); if (!d.open) d.showModal(); return d; }
+const closeDlg = id => { const d = $('#' + id); if (d.open) d.close(); };
 function confirmDlg(title, body, ok) { const d = $('#d-confirm'); $('#cf-t').textContent = title; $('#cf-b').textContent = body; $('#cf-ok').textContent = ok; d.returnValue = ''; d.showModal(); return new Promise(res => d.addEventListener('close', () => { const v = d.returnValue; d.returnValue = ''; res(v === 'yes'); }, {once: true})); }
 let txResolve = null;
-function askText(title, label, initial, ok) { const d = $('#d-text'); $('#tx-t').textContent = title; $('#tx-l').textContent = label; $('#tx-ok').textContent = ok || 'Save'; const i = $('#tx-in'); i.value = initial || ''; d.showModal(); i.focus(); i.select(); return new Promise(res => { txResolve = res; }); }
+function askText(title, initial, ok) { const d = $('#d-text'); $('#tx-t').textContent = title; $('#tx-ok').textContent = ok || 'Save'; const i = $('#tx-in'); i.value = initial || ''; d.showModal(); i.focus(); i.select(); return new Promise(res => { txResolve = res; }); }
+async function copyText(t, okMsg) { try { await navigator.clipboard.writeText(t); toast(okMsg); } catch { toast('Copying is blocked in this browser.', 'warn'); } }
 
 /* ---------- state ---------- */
-const S = { mode: 'boot', demo: false, loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
+const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
   data: {crates: {}, listeners: {}, marks: {}, sets: {}}, me: null,
-  view: 'audition', crateId: null, filter: 'all', finalFilter: 'all',
-  audLen: +(ls.get('ca:audLen') || 30), auto: ls.get('ca:auto') !== '0' };
+  tab: 'crates', crateId: null, filter: 'all', setId: null,
+  audLen: +(ls.get('ca:audLen') || 30), auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
 const Files = new Map();            // track id -> File (this device only)
 const NOMARK = Object.freeze({});
 let TI = new Map(), LS = [], CONN = null;
 
-const DEMO = (() => {
-  const mkc = (name, titles) => ({ name, at: 1, tracks: titles.map((t, i) => ({ id: hid('t', 'demo/' + name + '/' + t), t, f: t + '.mp3', d: 36 })) });
-  const crates = { dc1: mkc('Dinner bossa & jazz', ['Quiet Veranda', 'Slow Samba for Two', 'Blue Hour Trio', 'Table by the Window', 'Lemon Tree Waltz']),
-    dc2: mkc('Soul 45s', ['Sweet Enough', 'Hold the Line Tonight', 'Paper Hearts', 'Sunday Shoes', 'Baby Come Around']),
-    dc3: mkc('Late disco edits', ['Mirror Ball (edit)', 'Night Drive (extended)', 'Velvet Rope', 'Last Train Dub', 'Lights Up']) };
-  const t = (c, i) => crates[c].tracks[i].id;
-  const m = rows => Object.fromEntries(rows.map(([c, i, v, l, s]) => [t(c, i), {v, l, s}]));
-  return { crates, listeners: { 'demo-a': {name: 'You', at: 1}, 'demo-b': {name: 'Partner', at: 2} },
-    marks: {
-      'demo-a': { dc1: { m: m([['dc1', 0, 1, 2, 1], ['dc1', 1, 1, 1, 0], ['dc1', 2, -1, 1, 0]]), verdict: 'keep', note: 'Works for the first hour.\nLook for more instrumental bossa, nothing too sleepy.' },
-        dc2: { m: m([['dc2', 0, 1, 2, 1], ['dc2', 1, 1, 2, 1], ['dc2', 3, -1, 1, 0]]) } },
-      'demo-b': { dc1: { m: m([['dc1', 0, 1, 2, 1], ['dc1', 2, 1, 1, 0], ['dc1', 3, 1, 2, 1]]), verdict: 'maybe', note: 'Blue Hour Trio into Table by the Window is a nice pair.' },
-        dc2: { m: m([['dc2', 0, 1, 2, 1], ['dc2', 3, 1, 1, 0], ['dc2', 4, 1, 2, 1]]) },
-        dc3: { m: m([['dc3', 0, 1, 2, 1], ['dc3', 1, -1, 1, 0]]) } } },
-    sets: { ds1: {name: 'Dinner', pos: 1, items: {[t('dc1', 0)]: {pos: 1, by: 'demo-a'}, [t('dc1', 3)]: {pos: 2, by: 'demo-b'}}},
-      ds2: {name: 'After cake', pos: 2, items: {[t('dc2', 0)]: {pos: 1, by: 'demo-a'}}},
-      ds3: {name: 'Dance late', pos: 3, items: {}} } };
-})();
-const D = () => S.demo ? DEMO : S.data;
-const meId = () => S.demo ? 'demo-a' : S.me;
-
-/* ---------- store: one shape, two backends (shared db or this browser) ---------- */
-function locGet(path) { const p = path.split('/'), d = D(); return p[0] === 'marks' ? d.marks[p[1]]?.[p[3]] : d[p[0]][p[1]]; }
-function locSet(path, val) { const p = path.split('/'), d = D(); let o, k; if (p[0] === 'marks') { o = (d.marks[p[1]] ||= {}); k = p[3]; } else { o = d[p[0]]; k = p[1]; } if (val === undefined) delete o[k]; else o[k] = val; }
+/* ---------- store: one shape, two backends (shared database or this browser) ---------- */
+function locGet(path) { const p = path.split('/'), d = S.data; return p[0] === 'marks' ? d.marks[p[1]]?.[p[3]] : d[p[0]][p[1]]; }
+function locSet(path, val) { const p = path.split('/'), d = S.data; let o, k; if (p[0] === 'marks') { o = (d.marks[p[1]] ||= {}); k = p[3]; } else { o = d[p[0]]; k = p[1]; } if (val === undefined) delete o[k]; else o[k] = val; }
 function commit(path, kind, payload) {
   if (kind === 'patch') locSet(path, merge(locGet(path), payload)); else if (kind === 'set') locSet(path, payload); else locSet(path, undefined);
-  if (!S.demo) Backend.write(path, kind, payload);
+  Backend.write(path, kind, payload);
   render();
 }
 const LKEY = 'crate-auditions:v1';
 const LocalBackend = { t: 0, write() { clearTimeout(this.t); this.t = setTimeout(() => ls.set(LKEY, JSON.stringify(S.data)), 150); } };
-let db = null;
-const Q = new Map(), exists = new Set(), ready = new Set(), subbed = new Set();
+let db = null, slowTimer = 0;
+const Q = new Map(), ready = new Set(), subbed = new Set();
 const collOf = path => path.slice(0, path.lastIndexOf('/') + 1);
 const SharedBackend = {
   write(path, kind, payload) {
@@ -464,17 +251,13 @@ const SharedBackend = {
     else { q.kind = kind; q.patch = null; }
     this.flush(path);
   },
-  flush(path) {
+  flush(path) {   // one write at a time per document, and none before the first confirmed read of its collection
     const q = Q.get(path); if (!q || q.busy || !q.kind || S.readonly || !ready.has(collOf(path))) { drawSync(); return; }
     const kind = q.kind, patch = q.patch; q.kind = null; q.patch = null; q.busy = true; q.fly = {kind, patch};
-    const ref = db.doc(path), full = () => { const v = locGet(path); return v === undefined ? null : clone(v); };
-    let p;
-    if (kind === 'delete') p = ref.delete().then(() => { exists.delete(path); });
-    else {
-      if (kind === 'patch') p = ref.update(patch);
-      else { const body = full(); p = body ? ref.set(body) : Promise.resolve(); }
-      p = p.then(() => { exists.add(path); });
-    }
+    const ref = db.doc(path); let p;
+    if (kind === 'delete') p = ref.delete();
+    else if (kind === 'patch') p = ref.update(patch);
+    else { const v = locGet(path); p = v === undefined ? Promise.resolve() : ref.set(clone(v)); }
     drawSync();
     p.then(() => { q.tries = 0; }, e => {
       const code = e && e.code;
@@ -490,9 +273,7 @@ const SharedBackend = {
     const prefix = coll + '/';
     db.collection(coll).onSnapshot(snap => {
       const map = {}; for (const d of snap.docs) map[d.id] = d.data();
-      if (!snap.metadata.fromCache) { for (const p of [...exists]) if (p.startsWith(prefix) && p.split('/').length === prefix.split('/').length) exists.delete(p); }
-      for (const id in map) exists.add(prefix + id);
-      for (const [path, q] of Q) { if (collOf(path) !== prefix) continue; const id = path.slice(prefix.length);
+      for (const [path, q] of Q) { if (collOf(path) !== prefix) continue; const id = path.slice(prefix.length);   // keep unsent local edits on top
         for (const w of [q.fly, q.kind ? {kind: q.kind, patch: q.patch} : null]) { if (!w) continue;
           if (w.kind === 'delete') delete map[id]; else if (w.kind === 'set') { const v = locGet(path); if (v !== undefined) map[id] = v; } else map[id] = merge(map[id], w.patch); } }
       apply(map);
@@ -502,8 +283,7 @@ const SharedBackend = {
   },
 };
 let Backend = LocalBackend;
-
-function maybeMigrate() {
+function maybeMigrate() {   // first connection: carry over what this browser had saved on its own
   if (S.migrated || !(ready.has('crates/') && ready.has('listeners/') && ready.has('sets/'))) return;
   S.migrated = true;
   if (Object.keys(S.data.crates).length || Object.keys(S.data.listeners).length || ls.get('ca:migrated')) return;
@@ -516,235 +296,160 @@ function maybeMigrate() {
   ls.set('ca:migrated', '1'); toast('Moved the crates saved in this browser into the shared database.');
 }
 function afterData() {
-  if (S.mode === 'shared' && !S.demo) maybeMigrate();
-  const hasCrates = Object.keys(S.data.crates).length > 0;
   if (S.mode === 'shared') {
-    const def = ready.has('crates/');
-    S.loading = !def && !hasCrates;
-    setDemo(def && !hasCrates);
+    maybeMigrate();
+    S.loading = !ready.has('crates/') && !Object.keys(S.data.crates).length;
     if (ready.has('crates/') && ready.has('listeners/') && ready.has('sets/')) { S.slow = false; clearTimeout(slowTimer); }
     for (const lid in S.data.listeners) SharedBackend.sub('marks/' + lid + '/crates', map => { S.data.marks[lid] = map; });
     if (S.me && ready.has('listeners/') && !S.data.listeners[S.me]) S.me = null;
-  } else { S.loading = false; setDemo(!hasCrates); if (S.me && !S.data.listeners[S.me]) S.me = null; }
+  } else { S.loading = false; if (S.me && !S.data.listeners[S.me]) S.me = null; }
   render();
 }
-function setDemo(on) { if (S.demo === on) return; S.demo = on; stopPlayer(); S.crateId = null; }
-let slowTimer = 0;
 
 /* ---------- derived ---------- */
 function reindex() {
-  TI = new Map(); const cr = D().crates;
+  TI = new Map(); const cr = S.data.crates;
   for (const c in cr) for (const t of (cr[c].tracks || [])) TI.set(t.id, {c, t});
-  LS = Object.entries(D().listeners).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => a.at - b.at || natcmp(a.id, b.id));
-  LS.forEach((l, i) => { l.color = `var(--l${i % 4})`; });
-  const me = LS.find(l => l.id === meId());
-  document.documentElement.style.setProperty('--me', me ? me.color : 'var(--l0)');
+  LS = Object.entries(S.data.listeners).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.at - b.at || natcmp(a.id, b.id));
+  let k = 0; for (const l of LS) l.color = l.id === S.me ? 'var(--fg)' : `var(--l${k++ % 4})`;
 }
-const crateList = () => Object.entries(D().crates).map(([id, c]) => ({id, name: String(c.name || 'Crate'), tracks: c.tracks || []})).sort((a, b) => natcmp(a.name, b.name));
-const mk = (lid, tid) => { const e = TI.get(tid); return (e && lid && D().marks[lid]?.[e.c]?.m?.[tid]) || NOMARK; };
-const cmark = (lid, cid) => D().marks[lid]?.[cid] || NOMARK;
-const hasAudio = tid => S.demo || Files.has(tid);
-const setList = () => Object.entries(D().sets).map(([id, s]) => ({id, name: String(s.name || 'Crate'), pos: s.pos || 0, items: s.items || {}})).sort((a, b) => a.pos - b.pos || natcmp(a.id, b.id));
+const crateList = () => Object.entries(S.data.crates).map(([id, c]) => ({id, name: String(c.name || 'Crate'), tracks: c.tracks || []})).sort((a, b) => natcmp(a.name, b.name));
+const mk = (lid, tid) => { const e = TI.get(tid); return (e && lid && S.data.marks[lid]?.[e.c]?.m?.[tid]) || NOMARK; };
+const cmark = (lid, cid) => (lid && S.data.marks[lid]?.[cid]) || NOMARK;
+const setList = () => Object.entries(S.data.sets).map(([id, s]) => ({id, name: String(s.name || 'Crate'), pos: s.pos || 0, items: s.items || {}})).sort((a, b) => a.pos - b.pos || natcmp(a.id, b.id));
 const setItems = s => Object.entries(s.items).filter(([tid, v]) => v && TI.has(tid)).map(([tid, v]) => ({tid, pos: v.pos || 0, by: v.by})).sort((a, b) => a.pos - b.pos || natcmp(a.tid, b.tid));
 const setsOf = tid => setList().filter(s => s.items[tid]);
 function stats(c, lid) { let heard = 0, up = 0, down = 0, star = 0; const m = cmark(lid, c.id).m || {}; for (const t of c.tracks) { const x = m[t.id]; if (!x) continue; if (x.l) heard++; if (x.v === 1) up++; if (x.v === -1) down++; if (x.s) star++; } return {heard, up, down, star}; }
-function agree(tid) { const v = LS.map(l => mk(l.id, tid).v || 0); if (LS.length > 1 && v.every(x => x === 1)) return 'agree'; if (v.includes(1) && v.includes(-1)) return 'split'; return ''; }
-function passes(tid) { const f = S.filter, m = mk(meId(), tid); if (tid === P.id || f === 'all') return true; if (f === 'unheard') return !m.l; if (f === 'up') return m.v === 1; if (f === 'starred') return LS.some(l => mk(l.id, tid).s); return agree(tid) === f; }
+function passes(tid) { const f = S.filter; if (tid === P.id || f === 'all') return true; if (f === 'unheard') return !mk(S.me, tid).l; return LS.some(l => mk(l.id, tid).s); }
 const heardWord = l => l === 2 ? 'Listened in full' : l === 1 ? 'Auditioned' : 'Unheard';
 
 /* ---------- actions on data ---------- */
-function needMe() { if (meId()) return true; openWho(); return false; }
-function setMark(tid, patch) { const e = TI.get(tid); if (!e || !needMe()) return; commit(`marks/${meId()}/crates/${e.c}`, 'patch', {m: {[tid]: patch}}); }
-function bumpHeard(tid, l) { if (!meId()) return; if ((mk(meId(), tid).l || 0) < l) setMark(tid, {l}); }
-function vote(tid, v) { const cur = mk(meId(), tid).v || 0; setMark(tid, {v: cur === v ? 0 : v}); }
-function star(tid) { setMark(tid, {s: mk(meId(), tid).s ? 0 : 1}); }
-function addToSet(sid, tid) { const s = D().sets[sid]; if (!s || !needMe()) return; const max = Math.max(0, ...Object.values(s.items || {}).filter(Boolean).map(v => v.pos || 0)); commit('sets/' + sid, 'patch', {items: {[tid]: {pos: max + 1, by: meId()}}}); }
+function needMe() { if (S.me) return true; openWho(); return false; }
+function setMark(tid, patch) { const e = TI.get(tid); if (!e || !needMe()) return; commit(`marks/${S.me}/crates/${e.c}`, 'patch', {m: {[tid]: patch}}); }
+function bumpHeard(tid, l) { if (S.me && (mk(S.me, tid).l || 0) < l) setMark(tid, {l}); }
+function vote(tid, v) { setMark(tid, {v: (mk(S.me, tid).v || 0) === v ? 0 : v}); }
+function star(tid) { setMark(tid, {s: mk(S.me, tid).s ? 0 : 1}); }
+function addToSet(sid, tid) { const s = S.data.sets[sid]; if (!s || !needMe()) return; const max = Math.max(0, ...Object.values(s.items || {}).filter(Boolean).map(v => v.pos || 0)); commit('sets/' + sid, 'patch', {items: {[tid]: {pos: max + 1, by: S.me}}}); }
 function removeFromSet(sid, tid) { commit('sets/' + sid, 'patch', {items: {[tid]: null}}); }
-function createSet(name) { const sid = rid('s'); const max = Math.max(0, ...setList().map(s => s.pos)); commit('sets/' + sid, 'set', {name, pos: max + 1, items: {}, at: Date.now()}); return sid; }
+function createSet(name) { const sid = rid('s'), max = Math.max(0, ...setList().map(s => s.pos)); commit('sets/' + sid, 'set', {name, pos: max + 1, items: {}, at: Date.now()}); return sid; }
 function moveInSet(sid, tid, beforeTid) {
   const s = setList().find(x => x.id === sid); if (!s) return; const items = setItems(s).filter(i => i.tid !== tid);
   let pos; if (!beforeTid) pos = (items.at(-1)?.pos || 0) + 1; else { const i = items.findIndex(x => x.tid === beforeTid); if (i < 0) return; pos = ((i ? items[i - 1].pos : items[i].pos - 2) + items[i].pos) / 2; }
-  commit('sets/' + sid, 'patch', {items: {[tid]: {pos, by: s.items[tid]?.by || meId()}}});
+  commit('sets/' + sid, 'patch', {items: {[tid]: {pos, by: s.items[tid]?.by || S.me}}});
 }
 
 /* ---------- rendering ---------- */
 let rq = 0;
 function render() { if (!rq) rq = setTimeout(() => { rq = 0; draw(); }, 0); }
 function setHTML(el, html) {
-  const a = document.activeElement, fk = a && el.contains(a) ? a.dataset.fk : null, st = el.scrollTop;
-  el.innerHTML = html; el.scrollTop = st;
+  if (el._h === html) return; el._h = html;
+  const a = document.activeElement, fk = a && el.contains(a) ? a.dataset.fk : null;
+  el.innerHTML = html;
   if (fk) { const n = el.querySelector(`[data-fk="${CSS.escape(fk)}"]`); if (n) n.focus({preventScroll: true}); }
 }
+const main = $('#main');
+function ensure(key, html) { if (main.dataset.k === key) return false; main.dataset.k = key; main.innerHTML = html; return true; }
 function draw() {
   reindex();
-  const cl = crateList();
-  if (!cl.some(c => c.id === S.crateId)) S.crateId = cl[0]?.id || null;
-  drawHeader(); drawBanner();
-  $('#v-audition').hidden = S.view !== 'audition'; $('#v-final').hidden = S.view !== 'final';
-  if (S.view === 'audition') { drawCrates(cl); drawHead(cl); drawTracks(cl); drawNotes(cl); } else drawFinal();
+  const c = S.tab === 'crates' && S.crateId ? crateList().find(x => x.id === S.crateId) : null;
+  setHTML($('#lead'), c ? `<a class="back" href="#crates">‹ Crates</a>` : `<a href="#crates"${S.tab === 'crates' ? ' aria-current="page"' : ''}>Crates</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Starred</a>`);
+  const me = LS.find(l => l.id === S.me);
+  setHTML($('#who'), `<span>${me ? esc([...me.name][0].toUpperCase()) : '?'}</span>`);
+  $('#who').setAttribute('aria-label', me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
+  drawSync(); drawBanner();
+  if (S.tab === 'starred') drawStarred(); else if (c) drawCrate(c); else drawCrates();
   drawPlayer();
 }
-function drawHeader() {
-  for (const a of $$('[data-nav]')) a.toggleAttribute('aria-current', false), a.dataset.nav === S.view && a.setAttribute('aria-current', 'page');
-  const me = LS.find(l => l.id === meId());
-  $('#who').innerHTML = me ? `<span class="dot"></span>${esc(me.name)}` : 'Who’s listening?';
-  drawSync();
+function syncState() {
+  if (S.mode === 'boot' || (S.mode === 'shared' && S.loading && !S.slow && !S.refused)) return ['saving', 'Connecting'];
+  if (S.mode === 'local') return ['local', 'Saved on this device only'];
+  if (S.refused) return ['warn', 'The shared database refused access'];
+  if (S.slow) return ['warn', 'Can’t reach the shared database'];
+  if ([...Q.values()].some(q => q.busy || q.kind)) return ['saving', 'Saving'];
+  return ['ok', 'Shared and saved'];
 }
-function drawSync() {
-  let s = 'ok', t = 'Shared · saved';
-  if (S.demo) { s = 'demo'; t = 'Example data'; }
-  else if (S.mode === 'boot' || (S.mode === 'shared' && S.loading)) { s = 'saving'; t = 'Connecting'; }
-  else if (S.mode === 'local') { s = 'local'; t = 'This browser only'; }
-  else if (S.refused) { s = 'warn'; t = 'Database refused'; }
-  else if (S.slow) { s = 'warn'; t = 'Can’t reach shared data'; }
-  else if ([...Q.values()].some(q => q.busy || q.kind)) { s = 'saving'; t = 'Saving'; }
-  const el = $('#sync'); el.dataset.s = s; el.textContent = t;
-}
+function drawSync() { const [s, t] = syncState(), el = $('#sync'); el.dataset.s = s; el.title = t; $('#sync-t').textContent = t + '. Open sharing.'; }
 function drawBanner() {
   let h = '';
-  if (S.demo) h = `<div class="ban"><b>Example</b><span>These are example crates with stand-in audio so you can try everything. Nothing you do here is saved.</span><button class="btn pri" data-act="load">Load your music folder</button></div>`;
-  else if (S.mode === 'shared' && S.slow) h = `<div class="ban warn"><b>Offline</b><span>Shared data can’t be reached yet. What you see may be out of date, and changes will save once the connection is back.</span></div>`;
-  else if (S.refused) h = `<div class="ban warn"><b>Not saving</b><span>The shared database refused access. In Firebase, check that Firestore is created and the rules are published.</span><button class="btn" data-act="sync">Share &amp; sync</button></div>`;
-  else if (S.connFail) h = `<div class="ban warn"><b>This browser only</b><span>The shared database could not be loaded, so changes stay in this browser for now. Check your connection and reload.</span></div>`;
-  else if (!S.loading && TI.size && !Files.size) h = `<div class="ban"><b>No audio yet</b><span>Votes and notes are here. To hear tracks, load your music folder. Audio plays from this device and is never uploaded.</span><button class="btn pri" data-act="load">Load music folder</button></div>`;
-  const el = $('#banner'); if (el.innerHTML !== h) el.innerHTML = h;
+  if (S.refused) h = `<div class="ban warn">The shared database refused access, so nothing is saving. <button class="lnk" data-act="sync">Check setup</button></div>`;
+  else if (S.mode === 'shared' && S.slow) h = `<div class="ban warn">Can’t reach the shared database. Changes save when the connection is back.</div>`;
+  else if (S.connFail) h = `<div class="ban warn">Shared data didn’t load. Saving on this device only until you reload.</div>`;
+  else if (!S.loading && TI.size && !Files.size) h = `<div class="ban">No audio on this device yet. <button class="lnk" data-act="load">Load music</button></div>`;
+  setHTML($('#banner'), h);
 }
-function drawCrates(cl) {
-  if (S.loading) { setHTML($('#crate-list'), `<p class="empty">Connecting to shared data…</p>`); return; }
-  const me = meId();
-  setHTML($('#crate-list'), `<div class="pane-h"><span>Crates</span><span>${cl.length}</span></div>` + cl.map(c => {
-    const ms = stats(c, me), n = c.tracks.length;
-    const tal = LS.map(l => { const s = stats(c, l.id), v = cmark(l.id, c.id).verdict; if (!s.up && !s.down && !s.star && !v) return '';
-      return `<span class="tal" style="--k:${l.color}" title="${esc(l.name)}">${IC.up}${s.up} ${IC.down}${s.down} ${IC.star}${s.star}${v ? ` <span class="stamp">${esc(v)}</span>` : ''}</span>`; }).join('');
-    return `<button class="crate" data-act="open-crate" data-c="${esc(c.id)}" data-fk="c-${esc(c.id)}"${c.id === S.crateId ? ' aria-current="true"' : ''}>
-      <span class="cname">${esc(c.name)}</span>
-      <span class="cmeta"><span>${ms.heard}/${n} heard</span><span>${n} track${n === 1 ? '' : 's'}</span></span>
-      <span class="bar"><i style="width:${n ? Math.round(ms.heard / n * 100) : 0}%"></i></span>
-      ${tal ? `<span class="tallies">${tal}</span>` : ''}</button>`;
-  }).join(''));
+function marksHTML(tid) {
+  return LS.map(l => { const m = mk(l.id, tid); if (!m.v && !m.s) return '';
+    const w = [m.v === 1 ? 'upvoted' : m.v === -1 ? 'downvoted' : '', m.s ? 'starred' : ''].filter(Boolean).join(', '), who = l.id === S.me ? 'You' : l.name;
+    return `<span class="o" style="--k:${l.color}" title="${esc(who)}: ${w}"><span class="sr">${esc(who)}: ${w}</span>${m.v === 1 ? IC.up : m.v === -1 ? IC.down : ''}${m.s ? IC.star : ''}</span>`; }).join('');
 }
-function drawHead(cl) {
-  const c = cl.find(x => x.id === S.crateId), el = $('#crate-head');
-  if (!c) { setHTML(el, ''); return; }
-  const total = c.tracks.reduce((a, t) => a + (t.d || 0), 0), audio = c.tracks.filter(t => hasAudio(t.id)).length;
-  const counts = {all: c.tracks.length, unheard: 0, up: 0, starred: 0, agree: 0, split: 0};
-  for (const t of c.tracks) { const m = mk(meId(), t.id); if (!m.l) counts.unheard++; if (m.v === 1) counts.up++; if (LS.some(l => mk(l.id, t.id).s)) counts.starred++; const a = agree(t.id); if (a) counts[a]++; }
-  const who = LS.map(l => { const s = stats(c, l.id); return `<span class="who-row" style="--k:${l.color}"><span class="dot"></span>${esc(l.name)} ${s.heard}/${c.tracks.length} heard</span>`; }).join('');
-  const chip = (k, label) => `<button class="chip" data-act="filter" data-f="${k}" data-fk="f-${k}" aria-pressed="${S.filter === k}">${label} <span>${counts[k]}</span></button>`;
-  setHTML(el, `<h1>${esc(c.name)}</h1>
-    <div class="sub"><span>${c.tracks.length} tracks${total ? ' · ' + fmtLong(total) : ''}${S.demo ? '' : ` · audio loaded for ${audio}`}</span>${who}</div>
-    <div class="row">
-      <button class="btn pri" data-act="aud-unheard" data-fk="au">${IC.aud} Audition unheard</button>
-      <button class="btn" data-act="play-all" data-fk="pa">${IC.play} Full listen from the top</button>
-      <span class="lbl">Audition</span>
-      <span class="seg" role="group" aria-label="Audition length">${[15, 30, 60].map(n => `<button data-act="audlen" data-n="${n}" data-fk="al-${n}" aria-pressed="${S.audLen === n}">${n}s</button>`).join('')}</span>
-      <label class="check"><input type="checkbox" id="auto" ${S.auto ? 'checked' : ''}> Move on automatically</label>
-      <button class="btn quiet" data-act="rm-crate" data-fk="rm" style="margin-left:auto">Remove crate</button>
-    </div>
-    <div class="row chips">${chip('all', 'All')}${chip('unheard', 'Unheard by me')}${chip('up', 'My upvotes')}${chip('starred', 'Starred')}${LS.length > 1 ? chip('agree', 'Everyone upvoted') + chip('split', 'Split vote') : ''}</div>`);
+function rowHTML(t, sub, extra) {
+  const m = mk(S.me, t.id), on = t.id === P.id, id = esc(t.id);
+  return `<li class="t${on ? ' on' : ''}" data-t="${id}"><button class="row${on && extra ? ' nb' : ''}" data-act="pick" data-fk="r${id}">
+    <i class="h h${m.l || 0}" title="${heardWord(m.l)}"></i><span class="g"><span class="tn">${esc(t.t)}</span>${sub ? `<span class="sm mut">${sub}</span>` : ''}</span>
+    <span class="mk">${marksHTML(t.id)}</span></button>${on && extra ? extra : ''}</li>`;
 }
-function mineHTML(tid, fkp) {
-  const m = mk(meId(), tid);
-  return `<button class="vb" data-act="up" data-fk="${fkp}u" aria-pressed="${m.v === 1}" aria-label="Upvote" title="Upvote">${IC.up}</button>
-    <button class="vb" data-act="down" data-fk="${fkp}d" aria-pressed="${m.v === -1}" aria-label="Downvote" title="Downvote">${IC.down}</button>
-    <button class="vb st" data-act="star" data-fk="${fkp}s" aria-pressed="${!!m.s}" aria-label="Star" title="Star as a favourite">${IC.star}</button>`;
+function drawCrates() {
+  ensure('crates', `<div id="v"></div>`);
+  if (S.loading) return setHTML($('#v'), `<div class="empty mut">Connecting…</div>`);
+  const cl = crateList();
+  if (!cl.length) return setHTML($('#v'), `<div class="empty"><p>No crates yet.</p><button class="btn pri" data-act="load">Load music</button></div>`);
+  setHTML($('#v'), `<ul class="list">` + cl.map(c => { const n = c.tracks.length, ms = stats(c, S.me);
+    const tal = LS.map(l => { const s = stats(c, l.id); return s.up || s.down || s.star ? ` <span style="color:${l.color}">▲${s.up} ▼${s.down} ★${s.star}</span>` : ''; }).join('');
+    return `<li><a class="row" href="#crate-${encodeURIComponent(c.id)}"><span class="g"><span class="cn">${esc(c.name)}</span><span class="sm mut">${ms.heard}/${n} heard${tal ? ' ·' + tal : ''}</span><span class="bar"><i style="width:${n ? Math.round(ms.heard / n * 100) : 0}%"></i></span></span></a></li>`; }).join('') + `</ul>`);
 }
-function othersHTML(tid) {
-  return LS.filter(l => l.id !== meId()).map(l => { const m = mk(l.id, tid); if (!m.v && !m.s && !m.l) return '';
-    const w = [m.v === 1 ? 'upvoted' : m.v === -1 ? 'downvoted' : '', m.s ? 'starred' : '', heardWord(m.l).toLowerCase()].filter(Boolean).join(', ');
-    return `<span class="om" style="--k:${l.color}" title="${esc(l.name)}: ${w}"><span class="sr">${esc(l.name)}: ${w}</span><i class="heard sm h${m.l || 0}"></i>${m.v === 1 ? IC.up : m.v === -1 ? IC.down : ''}${m.s ? IC.star : ''}</span>`; }).join('');
-}
-function drawTracks(cl) {
-  const c = cl.find(x => x.id === S.crateId), el = $('#track-wrap');
-  if (S.loading) { setHTML(el, ''); return; }
-  if (!c) { setHTML(el, `<p class="empty">No crates yet. Load your music folder to begin.</p>`); return; }
+function drawCrate(c) {
+  const fresh = ensure('crate:' + c.id + ':' + S.me, `<div class="head"><h1 id="c-name"></h1><p class="sm mut" id="c-sub"></p><div class="acts" id="c-acts"></div></div>
+    <div class="filt" id="c-filt"></div><ul class="list" id="c-tracks" data-list></ul>
+    <div class="notes"><label class="sm mut" for="note-mine">Notes</label><textarea id="note-mine" placeholder="Connections, tracks to look for, where this fits…"></textarea><div id="onotes"></div></div>`);
+  const mine = cmark(S.me, c.id), ta = $('#note-mine');
+  if (fresh || (document.activeElement !== ta && !noteTimer && ta.value !== (mine.note || ''))) ta.value = mine.note || '';
+  const n = c.tracks.length, total = c.tracks.reduce((a, t) => a + (t.d || 0), 0), ms = stats(c, S.me), starred = c.tracks.filter(t => LS.some(l => mk(l.id, t.id).s)).length;
+  $('#c-name').textContent = c.name;
+  $('#c-sub').textContent = `${ms.heard}/${n} heard${total ? ' · ' + fmtLong(total) : ''}`;
+  setHTML($('#c-acts'), `<button class="btn pri" data-act="aud-unheard" data-fk="au">${IC.play} Unheard</button>
+    <span class="seg" role="group" aria-label="How tracks play"><button data-act="pmode" data-m="audition" data-fk="pm-a" aria-pressed="${S.playMode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pm-f" aria-pressed="${S.playMode === 'full'}">Full</button></span>`);
+  const fb = (k, label) => `<button data-act="filter" data-f="${k}" data-fk="f-${k}" aria-pressed="${S.filter === k}">${label}</button>`;
+  setHTML($('#c-filt'), fb('all', `All ${n}`) + fb('unheard', `Unheard ${n - ms.heard}`) + fb('starred', `Starred ${starred}`));
   const rows = c.tracks.filter(t => passes(t.id));
-  if (!rows.length) { setHTML(el, `<p class="empty">No tracks match this filter.</p>`); return; }
-  setHTML(el, `<ol class="tracks" data-list="crate">` + rows.map(t => {
-    const m = mk(meId(), t.id), a = agree(t.id), sets = setsOf(t.id), au = hasAudio(t.id);
-    return `<li class="trk${t.id === P.id ? ' playing' : ''}${au ? '' : ' noaudio'}" data-t="${esc(t.id)}">
-      <button class="heard h${m.l || 0}" data-act="cycle-heard" data-fk="${esc(t.id)}h" title="${heardWord(m.l)}. Click to change." aria-label="${heardWord(m.l)}. Change listened status."></button>
-      <button class="pbtn" data-act="audition" data-fk="${esc(t.id)}a" title="${au ? `Quick audition (${S.audLen} seconds)` : 'Load your music folder to play this'}" aria-label="Quick audition">${IC.aud}</button>
-      <button class="pbtn full" data-act="full" data-fk="${esc(t.id)}f" title="${au ? 'Full listen' : 'Load your music folder to play this'}" aria-label="Full listen">${IC.play}</button>
-      <div class="tt"><span class="tname">${esc(t.t)}</span>
-        <span class="tmeta">${t.d ? `<span>${fmt(t.d)}</span>` : ''}${a === 'agree' ? '<span class="tag over">everyone upvoted</span>' : a === 'split' ? '<span class="tag split">split vote</span>' : ''}${sets.map(s => `<span class="tag">${esc(s.name)}</span>`).join('')}</span></div>
-      <div class="others">${othersHTML(t.id)}</div>
-      <div class="mine">${mineHTML(t.id, esc(t.id))}</div></li>`;
-  }).join('') + `</ol>`);
-}
-let notesFor = null;
-function drawNotes(cl) {
-  const c = cl.find(x => x.id === S.crateId), el = $('#notes-panel');
-  if (!c || S.loading) { el.innerHTML = ''; notesFor = null; return; }
-  const key = c.id + '|' + meId() + '|' + S.demo, mine = cmark(meId(), c.id);
-  if (notesFor !== key) {
-    notesFor = key;
-    el.innerHTML = `<h2>Crate notes</h2>
-      <div><div class="lbl" style="margin-bottom:6px">My verdict on this crate</div><div class="verdict" id="verdict"></div></div>
-      <div class="field"><label class="lbl" for="note-mine">My notes</label><textarea id="note-mine" placeholder="Connections, tracks to hunt for, where this crate fits in the night…"></textarea></div>
-      <div id="onotes" style="display:grid;gap:12px"></div>`;
-    $('#note-mine').value = mine.note || '';
-  } else if (document.activeElement !== $('#note-mine') && $('#note-mine').value !== (mine.note || '') && !noteTimer) $('#note-mine').value = mine.note || '';
-  setHTML($('#verdict'), ['keep', 'maybe', 'cut'].map(v => `<button data-act="verdict" data-v="${v}" data-fk="v-${v}" aria-pressed="${mine.verdict === v}">${v}</button>`).join(''));
-  setHTML($('#onotes'), LS.filter(l => l.id !== meId()).map(l => { const o = cmark(l.id, c.id); if (!o.note && !o.verdict) return '';
-    return `<div class="onote" style="--k:${l.color}"><div class="n">${esc(l.name)}${o.verdict ? `<span class="stamp">${esc(o.verdict)}</span>` : ''}</div>${o.note ? `<p>${esc(o.note)}</p>` : ''}</div>`; }).join(''));
+  setHTML($('#c-tracks'), rows.length ? rows.map(t => rowHTML(t, t.d ? fmt(t.d) : '')).join('') : `<li class="empty mut">Nothing here.</li>`);
+  setHTML($('#onotes'), LS.filter(l => l.id !== S.me).map(l => { const o = cmark(l.id, c.id).note; return o && o.trim() ? `<p class="on-note" style="--k:${l.color}"><b>${esc(l.name)}</b>${esc(o)}</p>` : ''; }).join(''));
 }
 let noteTimer = 0;
-function saveNote() { clearTimeout(noteTimer); noteTimer = 0; const el = $('#note-mine'); if (!el || !S.crateId || !meId()) return; const v = el.value; if (v === (cmark(meId(), S.crateId).note || '')) return; commit(`marks/${meId()}/crates/${S.crateId}`, 'patch', {note: v}); }
-
-function starsBy(tid) { const by = LS.filter(l => mk(l.id, tid).s); return by.length ? `<span class="stars" title="Starred by ${esc(by.map(l => l.name).join(' and '))}"><span class="sr">Starred by ${esc(by.map(l => l.name).join(' and '))}</span>${by.map(l => `<span style="--k:${l.color};display:contents">${IC.star}</span>`).join('')}</span>` : ''; }
-function votesBy(tid) { return LS.map(l => { const v = mk(l.id, tid).v; return v ? `<span class="om" style="--k:${l.color}" title="${esc(l.name)} ${v === 1 ? 'upvoted' : 'downvoted'}">${v === 1 ? IC.up : IC.down}</span>` : ''; }).join(''); }
-function drawFinal() {
-  if (S.loading) { setHTML($('#starred'), `<p class="empty">Connecting to shared data…</p>`); setHTML($('#sets-pane'), ''); return; }
-  const sl = setList(), placed = new Set(sl.flatMap(s => setItems(s).map(i => i.tid)));
-  const all = []; for (const c of crateList()) for (const t of c.tracks) { const by = LS.filter(l => mk(l.id, t.id).s); if (by.length) all.push({t, c, by}); }
-  const f = S.finalFilter, list = all.filter(x => f === 'all' || (f === 'both' ? x.by.length === LS.length && LS.length > 1 : !placed.has(x.t.id)));
-  const chip = (k, label, n) => `<button class="chip" data-act="ffilter" data-f="${k}" data-fk="ff-${k}" aria-pressed="${f === k}">${label} <span>${n}</span></button>`;
-  setHTML($('#starred'), `<div class="sec-h"><h2>Starred</h2><div class="row chips">${chip('all', 'All', all.length)}${LS.length > 1 ? chip('both', 'Starred by everyone', all.filter(x => x.by.length === LS.length).length) : ''}${chip('unplaced', 'Not placed yet', all.filter(x => !placed.has(x.t.id)).length)}</div></div>` +
-    (list.length ? `<ol class="tracks" data-list="starred">` + list.map(({t, c}) => `<li class="srow${t.id === P.id ? ' playing' : ''}" data-t="${esc(t.id)}" draggable="true">
-      <button class="pbtn" data-act="audition" data-fk="s${esc(t.id)}a" aria-label="Quick audition" title="Quick audition">${IC.aud}</button>
-      <button class="pbtn full" data-act="full" data-fk="s${esc(t.id)}f" aria-label="Full listen" title="Full listen">${IC.play}</button>
-      <div class="tt"><span class="tname">${esc(t.t)}</span><span class="tmeta">${starsBy(t.id)}${votesBy(t.id)}<span>${esc(c.name)}</span>${t.d ? `<span>${fmt(t.d)}</span>` : ''}${setsOf(t.id).map(s => `<span class="tag">${esc(s.name)}</span>`).join('')}</span></div>
-      <button class="btn quiet" data-act="addto" data-fk="s${esc(t.id)}x">Add to…</button></li>`).join('') + `</ol>`
-      : `<p class="empty">${all.length ? 'Nothing matches this filter.' : 'Nothing is starred yet. Star the tracks you love while auditioning and they will collect here.'}</p>`));
-  setHTML($('#sets-pane'), `<div class="sec-h"><div class="row" style="justify-content:space-between"><h2>Final crates</h2><button class="btn pri" data-act="new-set" data-fk="ns">New final crate</button></div>
-    <p class="hint">Drag starred tracks into a crate, or use “Add to…”. Drag inside a crate to set the running order.</p></div>
-    <div class="sets">` + (sl.length ? sl.map(s => { const items = setItems(s), dur = items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0);
-      return `<article class="set" data-set="${esc(s.id)}"><header><h3>${esc(s.name)}</h3>
-        <button class="ib" data-act="rename-set" data-fk="${esc(s.id)}r" aria-label="Rename ${esc(s.name)}" title="Rename">${IC.edit}</button>
-        <button class="ib" data-act="del-set" data-fk="${esc(s.id)}x" aria-label="Delete ${esc(s.name)}" title="Delete this final crate">${IC.x}</button></header>
-        <p class="cnt">${items.length} track${items.length === 1 ? '' : 's'}${dur ? ' · ' + fmtLong(dur) : ''}</p>
-        <ol data-list="set">${items.map((i, n) => { const e = TI.get(i.tid); return `<li class="sitem${i.tid === P.id ? ' playing' : ''}" data-t="${esc(i.tid)}" draggable="true">
-          <span class="n">${n + 1}</span><div class="tt"><span class="tname">${esc(e.t.t)}</span><span class="tmeta">${starsBy(i.tid)}<span>${esc(D().crates[e.c]?.name)}</span></span></div>
-          <span class="acts"><button class="ib" data-act="full" data-fk="${esc(s.id + i.tid)}p" aria-label="Play" title="Play">${IC.play}</button>
-          <button class="ib" data-act="set-up" data-fk="${esc(s.id + i.tid)}u" aria-label="Move up" title="Move up"${n ? '' : ' disabled'}>${IC.arrU}</button>
-          <button class="ib" data-act="set-down" data-fk="${esc(s.id + i.tid)}d" aria-label="Move down" title="Move down"${n < items.length - 1 ? '' : ' disabled'}>${IC.arrD}</button>
-          <button class="ib" data-act="set-rm" data-fk="${esc(s.id + i.tid)}x" aria-label="Remove from ${esc(s.name)}" title="Remove from this crate">${IC.x}</button></span></li>`; }).join('')}</ol>
-        ${items.length ? '' : '<p class="drop-hint">Empty. Drop starred tracks here.</p>'}</article>`; }).join('')
-      : `<p class="empty">No final crates yet. Make one for each part of the night, such as Dinner, After cake or Dance late.</p>`) + `</div>`);
+function saveNote() { clearTimeout(noteTimer); noteTimer = 0; const el = $('#note-mine'); if (!el || !S.crateId || !S.me || !S.data.crates[S.crateId]) return; const v = el.value; if (v === (cmark(S.me, S.crateId).note || '')) return; commit(`marks/${S.me}/crates/${S.crateId}`, 'patch', {note: v}); }
+function drawStarred() {
+  ensure('starred', `<div class="chips" id="s-chips"></div><div class="filt" id="s-tools"></div><ul class="list" id="s-list" data-list></ul>`);
+  const sl = setList(), cur = sl.find(s => s.id === S.setId) || null; if (!cur) S.setId = null;
+  const starred = []; for (const c of crateList()) for (const t of c.tracks) if (LS.some(l => mk(l.id, t.id).s)) starred.push(t);
+  setHTML($('#s-chips'), `<button class="chip" data-act="sfilter" data-s="" data-fk="sc-" aria-pressed="${!cur}">Starred ${starred.length}</button>` +
+    sl.map(s => `<button class="chip" data-act="sfilter" data-s="${esc(s.id)}" data-fk="sc-${esc(s.id)}" aria-pressed="${cur?.id === s.id}">${esc(s.name)} ${setItems(s).length}</button>`).join('') +
+    `<button class="chip" data-act="new-set" data-fk="sc+" aria-label="New final crate">+ New</button>`);
+  const cname = tid => esc(S.data.crates[TI.get(tid).c]?.name || '');
+  if (cur) {
+    const items = setItems(cur), dur = items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0);
+    $('#s-tools').hidden = false;
+    setHTML($('#s-tools'), `<span class="mut">${items.length} track${items.length === 1 ? '' : 's'}${dur ? ' · ' + fmtLong(dur) : ''}</span><button data-act="rename-set" data-fk="st-r">Rename</button><button data-act="del-set" data-fk="st-d">Delete</button>`);
+    setHTML($('#s-list'), items.length ? items.map((i, n) => rowHTML(TI.get(i.tid).t, `${n + 1} · ${cname(i.tid)}`,
+      `<div class="ord"><button class="lnk" data-act="set-up" data-fk="o-u"${n ? '' : ' disabled'}>Move up</button><button class="lnk" data-act="set-down" data-fk="o-d"${n < items.length - 1 ? '' : ' disabled'}>Move down</button><button class="lnk" data-act="set-rm" data-fk="o-x">Remove</button></div>`)).join('')
+      : `<li class="empty mut">Empty. Pick a starred track and press + in the player to add it here.</li>`);
+  } else {
+    $('#s-tools').hidden = true;
+    setHTML($('#s-list'), starred.length ? starred.map(t => rowHTML(t, [cname(t.id), ...setsOf(t.id).map(s => esc(s.name))].join(' · '))).join('')
+      : `<li class="empty mut">Nothing starred yet. Star tracks while you listen and they collect here.</li>`);
+  }
 }
 
-/* ---------- player ---------- */
+/* ---------- player: one bar for the selected track ---------- */
 const au = $('#au');
 const P = {id: null, mode: null, queue: [], qi: -1, start: 0, end: 0, unheardOnly: false, url: null, full90: false};
-const demoBlobs = new Map();
-function synthWav(seed) {
-  const sr = 11025, secs = 36, n = sr * secs, buf = new ArrayBuffer(44 + n), dv = new DataView(buf), w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
-  w(0, 'RIFF'); dv.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); w(36, 'data'); dv.setUint32(40, n, true);
-  const scale = [0, 3, 5, 7, 10, 12, 15], base = 110 * 2 ** ((seed % 12) / 12), step = 0.22 + (seed % 4) * 0.05, hop = seed % 5 + 1;
-  for (let i = 0; i < n; i++) { const t = i / sr, k = Math.floor(t / step), f = base * 2 ** (scale[(k * hop + (k >> 2)) % 7] / 12), env = Math.exp(-((t % step) / step) * 3); dv.setUint8(44 + i, 128 + Math.round((Math.sin(6.2832 * f * t) * 0.55 * env + Math.sin(3.1416 * f * t) * 0.25) * 100)); }
-  return new Blob([buf], {type: 'audio/wav'});
-}
-function sourceFor(tid) { if (S.demo) { if (!demoBlobs.has(tid)) demoBlobs.set(tid, synthWav(cyrb53(tid) % 997)); return demoBlobs.get(tid); } return Files.get(tid) || null; }
 function listIds(el) { const l = el.closest('[data-list]'); return l ? $$('[data-t]', l).map(e => e.dataset.t) : []; }
-function playTrack(tid, mode, queue, unheardOnly) {
-  const src = sourceFor(tid);
-  if (!src) { toast(Files.size ? 'That track isn’t in the folder you loaded on this device.' : 'Load your music folder to play tracks.', 'warn'); return false; }
+function select(tid, queue, unheardOnly) {
   if (queue) { P.queue = queue; P.unheardOnly = !!unheardOnly; }
-  P.qi = P.queue.indexOf(tid); P.id = tid; P.mode = mode; P.full90 = false; P.start = 0; P.end = 0;
-  if (P.url) URL.revokeObjectURL(P.url);
-  P.url = URL.createObjectURL(src);
-  au.src = P.url; au.volume = 1; au.muted = mode === 'audition';
+  P.qi = P.queue.indexOf(tid); P.id = tid; P.full90 = false; P.start = P.end = 0;
+  if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
+  const src = Files.get(tid);
+  if (!src) { P.mode = null; au.pause(); au.removeAttribute('src'); au.load(); render(); return false; }
+  P.mode = S.playMode; P.url = URL.createObjectURL(src);
+  au.src = P.url; au.volume = 1; au.muted = P.mode === 'audition';
   au.play().catch(() => {});
   render(); return true;
 }
@@ -757,42 +462,53 @@ au.addEventListener('loadedmetadata', () => {
   tick();
 });
 function tick() {
-  if (!P.id) return; const t = au.currentTime, d = au.duration || 0;
+  if (!P.id || !P.mode) return; const t = au.currentTime, d = au.duration || 0;
   if (P.mode === 'audition' && P.end) {
     if (t - P.start >= 4) bumpHeard(P.id, 1);
     const left = P.end - t; au.volume = left < 0.8 ? Math.max(0, left / 0.8) : 1;
     if (left <= 0.05) return advance(true);
   } else if (P.mode === 'full' && d) { if (t >= 15 || t >= d * 0.5) bumpHeard(P.id, 1); if (!P.full90 && t >= d * 0.9) { P.full90 = true; bumpHeard(P.id, 2); } }
-  $('#p-cur').textContent = fmt(t); $('#p-dur').textContent = fmt(d);
-  if (!seeking && d) $('#seek').value = Math.round(t / d * 1000);
-  $('#p-mode').textContent = P.mode === 'audition' ? `Audition · ${fmt(Math.max(0, P.end - t))} left` : 'Full listen';
+  drawTime();
+}
+function drawTime() {
+  const e = P.id && TI.get(P.id); if (!e) return; const t = au.currentTime || 0, d = au.duration || 0, crate = S.data.crates[e.c]?.name || '';
+  $('#p-sub').textContent = crate + ' · ' + (!P.mode ? 'no audio on this device' : P.mode === 'audition' && P.end ? `quick, ${fmt(Math.max(0, P.end - t))} left` : `${fmt(t)} / ${fmt(d) || '0:00'}`);
+  if (!seeking) $('#seek').value = d && P.mode ? Math.round(t / d * 1000) : 0;
 }
 au.addEventListener('timeupdate', tick);
-au.addEventListener('ended', () => { if (P.mode === 'full') bumpHeard(P.id, 2); else bumpHeard(P.id, 1); advance(true); });
+au.addEventListener('ended', () => { if (!P.id) return; bumpHeard(P.id, P.mode === 'full' ? 2 : 1); advance(true); });
 au.addEventListener('play', drawPlayer); au.addEventListener('pause', drawPlayer);
-au.addEventListener('error', () => { if (P.id && au.src) toast('This file could not be played in this browser.', 'warn'); });
+au.addEventListener('error', () => { if (P.id && P.mode && au.getAttribute('src')) toast('This file can’t be played in this browser.', 'warn'); });
 function advance(auto) {
-  if (auto && !S.auto) { au.pause(); au.volume = 1; if (P.mode === 'audition') { P.mode = 'full'; } render(); return; }
-  for (let i = P.qi + 1; i < P.queue.length; i++) { const id = P.queue[i]; if (!TI.has(id) || !sourceFor(id)) continue; if (P.unheardOnly && mk(meId(), id).l) continue; playTrack(id, P.mode); return; }
-  au.pause(); au.volume = 1; toast(P.unheardOnly ? 'That was the last unheard track in this crate.' : 'End of the list.'); render();
+  if (auto && !S.auto) { au.pause(); au.volume = 1; if (P.mode === 'audition') P.mode = 'full'; render(); return; }
+  for (let i = P.qi + 1; i < P.queue.length; i++) { const id = P.queue[i]; if (!TI.has(id) || (P.unheardOnly && mk(S.me, id).l) || (auto && !Files.has(id))) continue; select(id); return; }
+  au.pause(); au.volume = 1; toast('End of the list.'); render();
 }
-function back() { for (let i = P.qi - 1; i >= 0; i--) { const id = P.queue[i]; if (TI.has(id) && sourceFor(id)) { playTrack(id, P.mode); return; } } au.currentTime = P.mode === 'audition' ? P.start : 0; }
-function stopPlayer() { au.pause(); au.removeAttribute('src'); if (P.url) { URL.revokeObjectURL(P.url); P.url = null; } P.id = null; P.queue = []; }
+function back() { for (let i = P.qi - 1; i >= 0; i--) if (TI.has(P.queue[i])) return select(P.queue[i]); if (P.mode) au.currentTime = P.mode === 'audition' ? P.start : 0; }
+function stopPlayer() { au.pause(); au.removeAttribute('src'); au.load(); if (P.url) { URL.revokeObjectURL(P.url); P.url = null; } P.id = null; P.mode = null; P.queue = []; }
 function keepListening() { if (!P.id || P.mode !== 'audition') return; P.mode = 'full'; au.volume = 1; au.play().catch(() => {}); tick(); render(); }
+function toggle() { if (!P.id) return; if (!P.mode) { if (Files.has(P.id)) select(P.id); else toast('Load music to listen on this device.', 'warn'); return; } if (au.paused) au.play().catch(() => {}); else au.pause(); }
 function drawPlayer() {
   const el = $('#player'), e = P.id && TI.get(P.id);
   el.hidden = !e; if (!e) return;
-  $('#p-title').textContent = e.t.t; $('#p-sub').textContent = D().crates[e.c]?.name || '';
-  $('#p-toggle').innerHTML = au.paused ? IC.play : IC.pause;
-  $('#p-keep').hidden = P.mode !== 'audition';
-  const pv = $('#p-vote'); pv.dataset.t = P.id; setHTML(pv, mineHTML(P.id, 'pl'));
+  const m = mk(S.me, P.id), idle = au.paused || !P.mode;
+  $('#p-title').textContent = e.t.t; $('#p-keep').hidden = P.mode !== 'audition'; $('#seek').disabled = !P.mode;
+  const ctl = $('#p-ctl'); ctl.dataset.t = P.id;
+  setHTML(ctl, `<button class="pb play" data-act="toggle" data-fk="p-t" aria-label="${idle ? 'Play' : 'Pause'}">${idle ? IC.play : IC.pause}</button>
+    <button class="pb" data-act="next" data-fk="p-n" aria-label="Next track">${IC.next}</button>
+    <button class="pb" data-act="cycle-heard" data-fk="p-h" aria-label="${heardWord(m.l)}. Change listened status." title="${heardWord(m.l)}"><i class="h h${m.l || 0}"></i></button>
+    <span class="sp"></span>
+    <button class="pb" data-act="up" data-fk="p-u" aria-pressed="${m.v === 1}" aria-label="Upvote">${IC.up}</button>
+    <button class="pb" data-act="down" data-fk="p-d" aria-pressed="${m.v === -1}" aria-label="Downvote">${IC.down}</button>
+    <button class="pb" data-act="star" data-fk="p-s" aria-pressed="${!!m.s}" aria-label="Star">${IC.star}</button>
+    <button class="pb" data-act="addto" data-fk="p-a" aria-pressed="${setsOf(P.id).length > 0}" aria-label="Add to a final crate">${IC.plus}</button>`);
+  drawTime();
 }
 let seeking = false;
 $('#seek').addEventListener('input', () => { seeking = true; });
-$('#seek').addEventListener('change', e => { seeking = false; if (au.duration) { au.currentTime = e.target.value / 1000 * au.duration; if (P.mode === 'audition' && (au.currentTime < P.start || au.currentTime > P.end)) keepListening(); } });
-$('[data-act="prev"]').innerHTML = IC.prev; $('[data-act="next"]').innerHTML = IC.next;
+$('#seek').addEventListener('change', e => { seeking = false; if (P.mode && au.duration) { au.currentTime = e.target.value / 1000 * au.duration; if (P.mode === 'audition' && (au.currentTime < P.start || au.currentTime > P.end)) keepListening(); } });
 
-/* ---------- loading a folder ---------- */
+/* ---------- loading music ---------- */
 const AUDIO_RE = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|aif|aiff)$/i;
 function ingest(entries, looseName) {
   if (S.loading || S.mode === 'boot') { toast('Still connecting. Try again in a moment.', 'warn'); return; }
@@ -804,17 +520,15 @@ function ingest(entries, looseName) {
     if (!groups.has(crate)) groups.set(crate, []); groups.get(crate).push(file);
   }
   if (!groups.size) { toast('No audio files were found there.', 'warn'); return; }
-  setDemo(false);
-  let nc = 0, nt = 0, total = 0;
+  let nt = 0, total = 0;
   for (const [name, files] of groups) {
     const cid = hid('c', name), cur = S.data.crates[cid], tracks = cur ? (cur.tracks || []).map(t => ({...t})) : [], have = new Set(tracks.map(t => t.id));
     files.sort((a, b) => natcmp(a.name, b.name)); let added = 0;
     for (const f of files) { const base = f.name.replace(/\.[^.]+$/, '').normalize('NFC'), tid = hid('t', name + '/' + base); Files.set(tid, f); total++; if (!have.has(tid)) { have.add(tid); tracks.push({id: tid, t: base.slice(0, 200), f: f.name.normalize('NFC').slice(0, 220)}); added++; } }
-    if (!cur) nc++;
     if (!cur || added) { nt += added; commit('crates/' + cid, 'set', {name, tracks, at: cur?.at || Date.now()}); }
   }
-  toast(`Audio ready for ${total} track${total === 1 ? '' : 's'} in ${groups.size} crate${groups.size === 1 ? '' : 's'}` + (nt ? ` (${nc} new crate${nc === 1 ? '' : 's'}, ${nt} new track${nt === 1 ? '' : 's'}).` : '. Nothing new to add.'));
-  $('#d-load').close(); render();
+  toast(`Audio ready for ${total} track${total === 1 ? '' : 's'}` + (nt ? `, ${nt} new.` : '.'));
+  closeDlg('d-load'); render();
   if (!S.me) openWho();
   scanDurations();
 }
@@ -828,17 +542,17 @@ async function entriesFromDrop(dt) {
   return out;
 }
 let scanRun = 0;
-async function scanDurations() {
+async function scanDurations() {   // read track lengths in the background and save them once per crate
   const run = ++scanRun, probe = new Audio(); probe.preload = 'metadata';
   for (const c of crateList()) {
     const found = {};
     for (const t of c.tracks) {
-      if (t.d || !Files.has(t.id)) continue; if (run !== scanRun || S.demo) return;
+      if (t.d || !Files.has(t.id)) continue; if (run !== scanRun) return;
       const url = URL.createObjectURL(Files.get(t.id));
       const d = await new Promise(res => { const done = v => { probe.onloadedmetadata = probe.onerror = null; clearTimeout(to); res(v); }; const to = setTimeout(() => done(0), 4000); probe.onloadedmetadata = () => done(probe.duration); probe.onerror = () => done(0); probe.src = url; });
       URL.revokeObjectURL(url); if (isFinite(d) && d > 0) found[t.id] = Math.round(d);
     }
-    if (run !== scanRun || S.demo) return;
+    if (run !== scanRun) return;
     const cur = S.data.crates[c.id];
     if (cur && Object.keys(found).length) commit('crates/' + c.id, 'set', {...cur, tracks: cur.tracks.map(t => found[t.id] && !t.d ? {...t, d: found[t.id]} : t)});
   }
@@ -848,14 +562,14 @@ async function scanDurations() {
 function exportText(scope, fmtk) {
   const cl = crateList().filter(c => scope !== 'crate' || c.id === S.crateId), sl = setList(), date = new Date().toISOString().slice(0, 10);
   const cell = (l, tid) => { const m = mk(l.id, tid); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.s ? 'star' : '', m.l === 2 ? 'full listen' : m.l === 1 ? 'auditioned' : ''].filter(Boolean).join(', '); };
-  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: D().listeners, crates: Object.fromEntries(cl.map(c => [c.id, D().crates[c.id]])), marks: D().marks, finalCrates: D().sets}, null, 2);
+  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets}, null, 2);
   if (fmtk === 'csv') {
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const head = (scope === 'final' ? ['Final crate', 'Position'] : []).concat(['Crate', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star']), scope === 'final' ? [] : ['Final crates']);
-    const row = (c, t) => [c.name, t.t, t.f, fmt(t.d)].concat(LS.flatMap(l => { const m = mk(l.id, t.id); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.l === 2 ? 'full' : m.l === 1 ? 'auditioned' : 'unheard', m.s ? 'yes' : '']; }));
+    const row = (cn, t) => [cn, t.t, t.f, fmt(t.d)].concat(LS.flatMap(l => { const m = mk(l.id, t.id); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.l === 2 ? 'full' : m.l === 1 ? 'auditioned' : 'unheard', m.s ? 'yes' : '']; }));
     const rows = [head];
-    if (scope === 'final') for (const s of sl) setItems(s).forEach((i, n) => { const e = TI.get(i.tid); rows.push([s.name, n + 1].concat(row({name: D().crates[e.c]?.name}, e.t))); });
-    else for (const c of cl) for (const t of c.tracks) rows.push(row(c, t).concat([setsOf(t.id).map(s => s.name).join('; ')]));
+    if (scope === 'final') for (const s of sl) setItems(s).forEach((i, n) => { const e = TI.get(i.tid); rows.push([s.name, n + 1].concat(row(S.data.crates[e.c]?.name, e.t))); });
+    else for (const c of cl) for (const t of c.tracks) rows.push(row(c.name, t).concat([setsOf(t.id).map(s => s.name).join('; ')]));
     return rows.map(r => r.map(q).join(',')).join('\n') + '\n';
   }
   const o = [`# Crate auditions`, ``, `Exported ${date}. Listeners: ${LS.map(l => l.name).join(', ') || 'none yet'}.`, ``];
@@ -864,14 +578,14 @@ function exportText(scope, fmtk) {
     if (!sl.length) o.push(`None yet.`, ``);
     for (const s of sl) { const items = setItems(s), dur = items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0);
       o.push(`### ${s.name} (${items.length} track${items.length === 1 ? '' : 's'}${dur ? ', ' + fmtLong(dur) : ''})`, ``);
-      items.forEach((i, n) => { const e = TI.get(i.tid), who = LS.filter(l => mk(l.id, i.tid).s).map(l => l.name).join(', '); o.push(`${n + 1}. ${e.t.t} (from ${D().crates[e.c]?.name}${e.t.d ? ', ' + fmt(e.t.d) : ''})${who ? ', starred by ' + who : ''}`); });
+      items.forEach((i, n) => { const e = TI.get(i.tid), who = LS.filter(l => mk(l.id, i.tid).s).map(l => l.name).join(', '); o.push(`${n + 1}. ${e.t.t} (from ${S.data.crates[e.c]?.name}${e.t.d ? ', ' + fmt(e.t.d) : ''})${who ? ', starred by ' + who : ''}`); });
       o.push(``); }
   }
   if (scope !== 'final') {
     o.push(`## Crates`, ``);
     for (const c of cl) {
       o.push(`### ${c.name}`, ``);
-      for (const l of LS) { const s = stats(c, l.id), cm = cmark(l.id, c.id); o.push(`- ${l.name}: ${cm.verdict ? 'verdict ' + cm.verdict + ', ' : ''}heard ${s.heard}/${c.tracks.length}, ${s.up} up, ${s.down} down, ${s.star} starred`); }
+      for (const l of LS) { const s = stats(c, l.id); o.push(`- ${l.name}: heard ${s.heard}/${c.tracks.length}, ${s.up} up, ${s.down} down, ${s.star} starred`); }
       o.push(``);
       for (const l of LS) { const n = cmark(l.id, c.id).note; if (n && n.trim()) o.push(`Notes from ${l.name}:`, ``, ...n.trim().split('\n').map(x => '> ' + x), ``); }
       const p = s => String(s ?? '').replace(/\|/g, '\\|');
@@ -882,29 +596,36 @@ function exportText(scope, fmtk) {
   }
   return o.join('\n');
 }
-function drawExport() {
-  const cur = crateList().find(c => c.id === S.crateId), sc = $('input[name="ex-scope"]:checked')?.value || 'all';
-  $('#ex-scope').innerHTML = [['all', 'Everything'], ['crate', cur ? 'This crate: ' + cur.name : 'This crate'], ['final', 'Final crates only']].map(([v, l]) => `<label><input type="radio" name="ex-scope" id="ex-s-${v}" value="${v}"${v === sc ? ' checked' : ''}> ${esc(l)}</label>`).join('');
-  $('#ex-out').value = exportText(sc, $('input[name="ex-fmt"]:checked').value);
+const exportNow = () => exportText($('input[name="ex-scope"]:checked')?.value || 'all', $('input[name="ex-fmt"]:checked').value);
+function openExport() {
+  reindex(); const cur = S.tab === 'crates' && S.data.crates[S.crateId];
+  $('#ex-scope').innerHTML = [['all', 'Everything'], cur ? ['crate', 'This crate: ' + cur.name] : null, ['final', 'Final crates only']].filter(Boolean).map(([v, l], i) => `<label class="mi"><span>${esc(l)}</span><input type="radio" name="ex-scope" id="ex-s-${v}" value="${v}"${i ? '' : ' checked'}></label>`).join('');
+  openDlg('d-export');
 }
 function saveExport() {
-  const f = $('input[name="ex-fmt"]:checked').value, name = `crate-auditions-${new Date().toISOString().slice(0, 10)}.${f}`, data = $('#ex-out').value;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type: 'text/plain'})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const f = $('input[name="ex-fmt"]:checked').value, name = `crate-auditions-${new Date().toISOString().slice(0, 10)}.${f}`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportNow()], {type: f === 'csv' ? 'text/csv' : f === 'json' ? 'application/json' : 'text/markdown'})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
 /* ---------- dialogs ---------- */
 function openWho() {
   reindex();
-  $('#who-list').innerHTML = S.demo ? `<p class="hint">You’re looking at example data. Load your music folder first, then say who’s listening.</p>`
-    : LS.map(l => `<button class="opt" data-act="be" data-l="${esc(l.id)}"><span class="dot" style="--k:${l.color}"></span><span>${esc(l.name)}</span>${l.id === S.me ? '<span class="lbl" style="margin-left:auto">listening now</span>' : ''}</button>`).join('');
-  $('#who-form').hidden = S.demo; openDlg('d-who'); if (!S.demo && !LS.length) $('#who-name').focus();
+  $('#who-list').innerHTML = LS.map(l => `<button class="mi" data-act="be" data-l="${esc(l.id)}"><span>${esc(l.name)}</span>${l.id === S.me ? '<span class="sm mut">listening now</span>' : ''}</button>`).join('');
+  openDlg('d-who'); if (!LS.length) $('#who-name').focus();
 }
-function becomeListener(lid) { S.me = lid; ls.set('ca:me', lid); notesFor = null; $('#d-who').close(); render(); }
-let addToTid = null;
-function openAddTo(tid) { addToTid = tid; drawAddTo(); openDlg('d-addto'); }
+function becomeListener(lid) { S.me = lid; ls.set('ca:me', lid); closeDlg('d-who'); render(); }
+function openMenu() {
+  const inCrate = S.tab === 'crates' && S.data.crates[S.crateId];
+  $('#menu-body').innerHTML = `<button class="mi" data-act="load">Load music</button><button class="mi" data-act="export">Export</button>
+    <button class="mi" data-act="sync"><span>Share &amp; sync</span><span class="sm mut">${esc(syncState()[1])}</span></button>
+    <div class="mi"><span>Quick listen length</span><span class="seg" role="group" aria-label="Quick listen length">${[15, 30, 60].map(n => `<button data-act="audlen" data-n="${n}" aria-pressed="${S.audLen === n}">${n}s</button>`).join('')}</span></div>
+    <label class="mi"><span>Play the next track automatically</span><input type="checkbox" id="auto"${S.auto ? ' checked' : ''}></label>
+    ${inCrate ? `<button class="mi warn" data-act="rm-crate">Remove this crate</button>` : ''}`;
+  openDlg('d-menu');
+}
 function drawAddTo() {
-  const e = TI.get(addToTid); if (!e) return; $('#at-track').textContent = e.t.t;
-  $('#at-list').innerHTML = setList().map(s => `<label class="opt"><input type="checkbox" data-set="${esc(s.id)}" id="at-${esc(s.id)}"${s.items[addToTid] ? ' checked' : ''}><span>${esc(s.name)}</span></label>`).join('') || `<p class="hint">No final crates yet. Name the first one below.</p>`;
+  const e = TI.get(P.id); if (!e) return; $('#at-track').textContent = e.t.t;
+  $('#at-list').innerHTML = setList().map(s => `<label class="mi"><span>${esc(s.name)}</span><input type="checkbox" data-set="${esc(s.id)}" id="at-${esc(s.id)}"${s.items[P.id] ? ' checked' : ''}></label>`).join('');
 }
 
 /* ---------- shared database connection (Firebase Firestore, optional) ---------- */
@@ -934,124 +655,112 @@ function readConn() {
   try { const o = JSON.parse(ls.get(CKEY) || 'null'); if (o && o.c && o.r) return o; } catch {}
   return null;
 }
-function drawSyncDlg() {
-  $('#sy-body').innerHTML = CONN ? `<h1 id="sy-t">Share &amp; sync</h1>
-    <p>This browser is connected to your shared database${S.refused ? ', but the database is refusing access' : ''}. Changes show up live for everyone who has opened the invite link.</p>
-    <div class="field"><label class="lbl" for="inv-link">Invite link</label><div style="display:flex;gap:8px"><input type="text" id="inv-link" readonly><button class="btn pri" data-act="conn-copy">Copy link</button></div></div>
-    <p class="hint">Anyone with this link can see and change your votes, notes and final crates, so only send it to each other. Open it once in each browser you use.</p>
-    <details${S.refused ? ' open' : ''}><summary>Database rules</summary><p class="hint" style="margin-bottom:8px">In the Firebase console, open Firestore Database, then Rules, paste this and press Publish.</p><pre class="code" id="rules"></pre></details>
-    <div class="acts"><button class="btn danger" data-act="conn-off">Disconnect this browser</button><button class="btn" data-act="rules-copy">Copy rules</button><form method="dialog"><button class="btn">Done</button></form></div>`
-  : `<h1 id="sy-t">Share &amp; sync</h1>
-    <p>Right now everything is saved in this browser only. To see each other’s votes live, connect a free Firebase database once, then send your partner the invite link this page gives you.</p>
-    <div class="field"><label class="lbl" for="conn-in">Paste an invite link, or your Firebase config</label><textarea id="conn-in" rows="5" spellcheck="false" placeholder="https://…#join=…   or   const firebaseConfig = { apiKey: …, projectId: … }"></textarea></div>
-    <details><summary>Set up the free database (about 3 minutes, one of you does this once)</summary>
-      <ol class="steps"><li>Go to <a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a>, sign in with a Google account and create a project. You can turn Analytics off.</li>
-      <li>In the left menu choose Build, then Firestore Database, then Create database. Pick a location near you and start in production mode.</li>
-      <li>Open the Rules tab, replace what is there with the rules below, and press Publish.</li>
-      <li>Open Project settings (the gear), scroll to Your apps, add a Web app, and copy the <code>firebaseConfig</code> block it shows.</li>
-      <li>Paste that block in the box above and press Connect.</li></ol>
-      <pre class="code" id="rules" style="margin-top:10px"></pre></details>
-    <div class="acts"><button class="btn" data-act="rules-copy">Copy rules</button><form method="dialog"><button class="btn quiet">Close</button></form><button class="btn pri" data-act="conn-save">Connect</button></div>`;
+function openSync() {
+  $('#sy-body').innerHTML = CONN ? `<h2 id="sy-t">Share &amp; sync</h2>
+    <p class="sm mut">${S.refused ? 'Connected, but the database is refusing access. Check the rules below are published.' : 'Connected. Changes show up live for everyone who has opened this link.'}</p>
+    <div class="inl"><input type="text" id="inv-link" readonly aria-label="Invite link"><button class="btn pri" data-act="conn-copy">Copy</button></div>
+    <p class="sm mut">Anyone with this link can see and change everything here, so only send it to each other. Open it once in each browser you use.</p>
+    <details${S.refused ? ' open' : ''}><summary>Database rules</summary><pre class="code" id="rules"></pre><p style="margin-top:8px"><button class="lnk sm" data-act="rules-copy">Copy rules</button></p></details>
+    <div class="acts"><button class="btn warn" data-act="conn-off">Disconnect</button></div>`
+  : `<h2 id="sy-t">Share &amp; sync</h2>
+    <p class="sm mut">Saved on this device only. To see each other’s votes live, connect a free Firebase database once, then send your partner the invite link.</p>
+    <textarea id="conn-in" rows="4" spellcheck="false" aria-label="Invite link or Firebase config" placeholder="Paste an invite link or your firebaseConfig"></textarea>
+    <details><summary>Set up the free database (3 minutes, once)</summary>
+      <ol class="steps"><li>At <a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a>, create a project.</li>
+      <li>Build, Firestore Database, Create database, production mode.</li>
+      <li>In the Rules tab, paste the rules below and press Publish.</li>
+      <li>Project settings, Your apps, add a Web app, copy the <code>firebaseConfig</code> block.</li>
+      <li>Paste it above and press Connect.</li></ol>
+      <pre class="code" id="rules"></pre><p style="margin-top:8px"><button class="lnk sm" data-act="rules-copy">Copy rules</button></p></details>
+    <div class="acts"><button class="btn pri" data-act="conn-save">Connect</button></div>`;
   $('#rules').textContent = RULES; if (CONN) $('#inv-link').value = inviteLink();
+  openDlg('d-sync');
 }
-async function copyText(t, okMsg) { try { await navigator.clipboard.writeText(t); toast(okMsg); } catch { toast('Copying is blocked here. Select the text and copy it by hand.', 'warn'); } }
 
 /* ---------- events ---------- */
-const ACT = {
-  'open-crate': el => { saveNote(); S.crateId = el.dataset.c; S.filter = 'all'; $('#sheet').scrollTop = 0; render(); },
-  filter: el => { S.filter = el.dataset.f; render(); }, ffilter: el => { S.finalFilter = el.dataset.f; render(); },
-  audlen: el => { S.audLen = +el.dataset.n; ls.set('ca:audLen', S.audLen); render(); },
-  up: (el, t) => vote(t, 1), down: (el, t) => vote(t, -1), star: (el, t) => star(t),
-  'cycle-heard': (el, t) => setMark(t, {l: ((mk(meId(), t).l || 0) + 1) % 3}),
-  audition: (el, t) => playTrack(t, 'audition', listIds(el)), full: (el, t) => playTrack(t, 'full', listIds(el)),
-  'aud-unheard': audUnheard,
-  'play-all': () => { const c = crateList().find(x => x.id === S.crateId); const q = c ? c.tracks.map(t => t.id).filter(sourceForSafe) : []; if (q.length) playTrack(q[0], 'full', q); else toast('Load your music folder to play tracks.', 'warn'); },
-  toggle: () => { if (au.paused) au.play().catch(() => {}); else au.pause(); }, next: () => advance(false), prev: back, keep: keepListening,
-  verdict: el => { if (!needMe()) return; const v = el.dataset.v; commit(`marks/${meId()}/crates/${S.crateId}`, 'patch', {verdict: cmark(meId(), S.crateId).verdict === v ? '' : v}); },
-  who: openWho, be: el => becomeListener(el.dataset.l),
-  load: () => openDlg('d-load'), 'pick-folder': () => { if ('webkitdirectory' in HTMLInputElement.prototype) $('#pick-folder').click(); else toast('This browser can’t open a whole folder. Use Choose files instead.', 'warn'); }, 'pick-files': () => $('#pick-files').click(),
-  export: () => { drawExport(); openDlg('d-export'); },
-  'ex-copy': async () => { try { await navigator.clipboard.writeText($('#ex-out').value); toast('Copied.'); } catch { $('#ex-out').select(); toast('Select all and copy from the box.', 'warn'); } },
-  'ex-save': saveExport, keys: () => openDlg('d-keys'),
-  sync: () => { drawSyncDlg(); openDlg('d-sync'); },
-  'rules-copy': () => copyText(RULES, 'Rules copied.'), 'conn-copy': () => copyText(inviteLink(), 'Invite link copied.'),
-  'conn-save': () => { const c = parseConn($('#conn-in').value); if (!c) { toast('That doesn’t look like an invite link or a Firebase config. Copy the whole firebaseConfig block.', 'warn'); return; } ls.set(CKEY, JSON.stringify(c)); CONN = c; location.href = inviteLink(); location.reload(); },
-  'conn-off': async () => { if (await confirmDlg('Disconnect this browser?', 'The shared data stays in the database and your partner is not affected. This browser goes back to saving on its own until you open the invite link again.', 'Disconnect')) { ls.del(CKEY); location.reload(); } },
-  'tx-cancel': () => { $('#d-text').close(); },
-  'rm-crate': async () => { const c = crateList().find(x => x.id === S.crateId); if (c && await confirmDlg('Remove this crate?', `“${c.name}” will disappear for everyone. Your music files are not touched, and loading the folder again brings the crate back with its votes.`, 'Remove crate')) { if (P.id && TI.get(P.id)?.c === c.id) stopPlayer(); commit('crates/' + c.id, 'delete'); } },
-  'new-set': async () => { const n = await askText('New final crate', 'Name, such as Dinner, After cake or Dance late', '', 'Create'); if (n) createSet(n); },
-  'rename-set': async (el, t, sid) => { const s = D().sets[sid]; const n = s && await askText('Rename final crate', 'Name', s.name); if (n && n !== s.name) commit('sets/' + sid, 'patch', {name: n}); },
-  'del-set': async (el, t, sid) => { const s = D().sets[sid]; if (s && await confirmDlg('Delete this final crate?', `“${s.name}” will be deleted for everyone. The tracks stay starred.`, 'Delete crate')) commit('sets/' + sid, 'delete'); },
-  'set-rm': (el, t, sid) => removeFromSet(sid, t),
-  'set-up': (el, t, sid) => { const it = setItems(setList().find(s => s.id === sid)), i = it.findIndex(x => x.tid === t); if (i > 0) moveInSet(sid, t, it[i - 1].tid); },
-  'set-down': (el, t, sid) => { const it = setItems(setList().find(s => s.id === sid)), i = it.findIndex(x => x.tid === t); if (i >= 0 && i < it.length - 1) moveInSet(sid, t, it[i + 2]?.tid || null); },
-  addto: (el, t) => openAddTo(t),
-};
-function sourceForSafe(id) { return !!sourceFor(id); }
-function audUnheard() {
-  const c = crateList().find(x => x.id === S.crateId); if (!c) return;
-  const un = c.tracks.filter(t => !mk(meId(), t.id).l), q = un.map(t => t.id).filter(sourceForSafe);
-  if (q.length) playTrack(q[0], 'audition', q, true); else toast(un.length ? 'Load your music folder to audition these tracks.' : 'You have heard everything in this crate.', un.length ? 'warn' : '');
+function playUnheard() {
+  const c = S.data.crates[S.crateId]; if (!c) return;
+  const un = (c.tracks || []).filter(t => !mk(S.me, t.id).l), q = un.map(t => t.id).filter(id => Files.has(id));
+  if (q.length) select(q[0], q, true); else toast(un.length ? 'Load music to listen on this device.' : 'You have heard everything in this crate.', un.length ? 'warn' : '');
 }
+const ACT = {
+  pick: (el, t) => { if (t === P.id && P.mode) toggle(); else select(t, listIds(el)); },
+  toggle, next: () => advance(false), keep: keepListening,
+  up: () => vote(P.id, 1), down: () => vote(P.id, -1), star: () => star(P.id),
+  'cycle-heard': () => setMark(P.id, {l: ((mk(S.me, P.id).l || 0) + 1) % 3}),
+  addto: () => { if (!needMe()) return; drawAddTo(); openDlg('d-addto'); },
+  'aud-unheard': playUnheard,
+  pmode: el => { S.playMode = el.dataset.m; ls.set('ca:mode', S.playMode); render(); },
+  filter: el => { S.filter = el.dataset.f; render(); },
+  sfilter: el => { S.setId = el.dataset.s || null; render(); },
+  audlen: el => { S.audLen = +el.dataset.n; ls.set('ca:audLen', S.audLen); openMenu(); render(); },
+  who: openWho, be: el => becomeListener(el.dataset.l), menu: openMenu,
+  load: () => { closeDlg('d-menu'); openDlg('d-load'); },
+  'pick-folder': () => { if ('webkitdirectory' in HTMLInputElement.prototype) $('#pick-folder').click(); else toast('This browser can’t open a whole folder. Use Choose files.', 'warn'); },
+  'pick-files': () => $('#pick-files').click(),
+  export: () => { closeDlg('d-menu'); openExport(); },
+  'ex-copy': () => copyText(exportNow(), 'Copied.'), 'ex-save': saveExport,
+  sync: () => { closeDlg('d-menu'); openSync(); },
+  'rules-copy': () => copyText(RULES, 'Rules copied.'), 'conn-copy': () => copyText(inviteLink(), 'Invite link copied.'),
+  'conn-save': () => { const c = parseConn($('#conn-in').value); if (!c) { toast('That isn’t an invite link or a Firebase config. Copy the whole firebaseConfig block.', 'warn'); return; } ls.set(CKEY, JSON.stringify(c)); CONN = c; location.href = inviteLink(); location.reload(); },
+  'conn-off': async () => { if (await confirmDlg('Disconnect this browser?', 'The shared data stays in the database. This browser saves on its own until you open the invite link again.', 'Disconnect')) { ls.del(CKEY); location.reload(); } },
+  'tx-cancel': () => closeDlg('d-text'),
+  'rm-crate': async () => { closeDlg('d-menu'); const id = S.crateId, c = S.data.crates[id]; if (c && await confirmDlg('Remove this crate?', `“${c.name}” disappears for everyone. Your files are not touched, and loading the folder again brings it back with its votes.`, 'Remove')) { if (P.id && TI.get(P.id)?.c === id) stopPlayer(); commit('crates/' + id, 'delete'); location.hash = '#crates'; } },
+  'new-set': async () => { const n = await askText('New final crate', '', 'Create'); if (n) { S.setId = createSet(n); render(); } },
+  'rename-set': async () => { const id = S.setId, s = S.data.sets[id], n = s && await askText('Rename', s.name); if (n && n !== s.name) commit('sets/' + id, 'patch', {name: n}); },
+  'del-set': async () => { const id = S.setId, s = S.data.sets[id]; if (s && await confirmDlg('Delete this final crate?', `“${s.name}” is deleted for everyone. The tracks stay starred.`, 'Delete')) { S.setId = null; commit('sets/' + id, 'delete'); } },
+  'set-rm': (el, t) => removeFromSet(S.setId, t),
+  'set-up': (el, t) => { const it = setItems(setList().find(s => s.id === S.setId)), i = it.findIndex(x => x.tid === t); if (i > 0) moveInSet(S.setId, t, it[i - 1].tid); },
+  'set-down': (el, t) => { const it = setItems(setList().find(s => s.id === S.setId)), i = it.findIndex(x => x.tid === t); if (i >= 0 && i < it.length - 1) moveInSet(S.setId, t, it[i + 2]?.tid || null); },
+};
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
-  const fn = ACT[el.dataset.act]; if (fn) fn(el, el.closest('[data-t]')?.dataset.t, el.closest('[data-set]')?.dataset.set);
+  const fn = ACT[el.dataset.act]; if (fn) fn(el, el.closest('[data-t]')?.dataset.t);
 });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'auto') { S.auto = t.checked; ls.set('ca:auto', S.auto ? '1' : '0'); }
-  else if (t.name === 'ex-scope' || t.name === 'ex-fmt') drawExport();
-  else if (t.closest('#at-list') && t.dataset.set) { if (t.checked) addToSet(t.dataset.set, addToTid); else removeFromSet(t.dataset.set, addToTid); }
-  else if (t.id === 'pick-folder' || t.id === 'pick-files') { const loose = $('#loose-name').value.trim(); ingest([...t.files].map(f => ({file: f, rel: f.webkitRelativePath || f.name})), loose); t.value = ''; }
+  else if (t.closest('#at-list') && t.dataset.set) { if (t.checked) addToSet(t.dataset.set, P.id); else removeFromSet(t.dataset.set, P.id); }
+  else if (t.id === 'pick-folder' || t.id === 'pick-files') { ingest([...t.files].map(f => ({file: f, rel: f.webkitRelativePath || f.name})), $('#loose-name').value.trim()); t.value = ''; }
 });
 document.addEventListener('input', e => { if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); } });
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); });
 $('#who-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#who-name').value.trim(); if (!n) return; const lid = rid('l'); commit('listeners/' + lid, 'set', {name: n.slice(0, 30), at: Date.now()}); $('#who-name').value = ''; if (S.mode === 'shared') SharedBackend.sub('marks/' + lid + '/crates', map => { S.data.marks[lid] = map; }); becomeListener(lid); });
-$('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v) return; const r = txResolve; txResolve = null; $('#d-text').close(); r && r(v); });
+$('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
-$('#at-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#at-name').value.trim(); if (!n || !needMe()) return; const sid = createSet(n); addToSet(sid, addToTid); $('#at-name').value = ''; drawAddTo(); });
-if (!('closedBy' in HTMLDialogElement.prototype)) {
+$('#at-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#at-name').value.trim(); if (!n || !needMe()) return; addToSet(createSet(n), P.id); $('#at-name').value = ''; drawAddTo(); });
+if (!('closedBy' in HTMLDialogElement.prototype)) {   // tap outside to close, where the browser doesn't do it itself
   const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
   for (const d of $$('dialog[closedby="any"]')) { let out = false; d.addEventListener('pointerdown', e => { out = outside(e, d); }); d.addEventListener('pointerup', e => { if (out && outside(e, d)) d.close(); }); }
 }
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,dialog')) return;
   const k = e.key.toLowerCase();
-  if (k === ' ') { if (!P.id || e.target.closest('button,a')) return; e.preventDefault(); ACT.toggle(); }
-  else if (k === 'a') audUnheard();
+  if (k === ' ') { if (!P.id || e.target.closest('button,a')) return; e.preventDefault(); toggle(); }
+  else if (k === 'a') playUnheard();
   else if (!P.id) return;
   else if (k === 'k') keepListening(); else if (k === 'n') advance(false); else if (k === 'p') back();
   else if (k === 'u') vote(P.id, 1); else if (k === 'd') vote(P.id, -1); else if (k === 's') star(P.id);
+  else if (!P.mode) return;
   else if (k === 'arrowleft') au.currentTime = Math.max(0, au.currentTime - 10); else if (k === 'arrowright') { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); if (P.mode === 'audition' && au.currentTime > P.end) keepListening(); }
 });
-/* drag tracks into and inside final crates */
-let drag = null;
-document.addEventListener('dragstart', e => { const li = e.target.closest?.('[draggable="true"][data-t]'); if (!li) return; drag = {tid: li.dataset.t, from: li.closest('[data-set]')?.dataset.set || null}; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', li.querySelector('.tname')?.textContent || ''); });
-document.addEventListener('dragend', () => { drag = null; clearDrop(); });
-function clearDrop() { $$('.set.over').forEach(x => x.classList.remove('over')); $$('.sitem.before').forEach(x => x.classList.remove('before')); }
-const fileDrag = e => !drag && [...(e.dataTransfer?.types || [])].includes('Files');
-document.addEventListener('dragover', e => {
-  if (fileDrag(e)) { e.preventDefault(); $('#dropveil').hidden = false; return; }
-  const set = drag && e.target.closest?.('.set'); if (!set) return; e.preventDefault(); clearDrop(); set.classList.add('over');
-  const it = e.target.closest('.sitem'); if (it && it.dataset.t !== drag.tid) it.classList.add('before');
-});
+const fileDrag = e => [...(e.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragover', e => { if (fileDrag(e)) { e.preventDefault(); $('#dropveil').hidden = false; } });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#dropveil').hidden = true; });
-document.addEventListener('drop', async e => {
-  if (fileDrag(e)) { e.preventDefault(); $('#dropveil').hidden = true; const entries = await entriesFromDrop(e.dataTransfer); ingest(entries, $('#loose-name').value.trim()); return; }
-  const set = drag && e.target.closest?.('.set'); if (!set) return; e.preventDefault();
-  const sid = set.dataset.set, before = e.target.closest('.sitem')?.dataset.t || null, d = drag; clearDrop();
-  if (before === d.tid || !needMe()) return;
-  if (d.from === sid) moveInSet(sid, d.tid, before);
-  else { if (!D().sets[sid].items?.[d.tid]) addToSet(sid, d.tid); if (before) moveInSet(sid, d.tid, before); if (d.from) removeFromSet(d.from, d.tid); }
-});
-function route() { S.view = location.hash === '#final' ? 'final' : 'audition'; render(); }
+document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
+function route() {
+  const h = location.hash; saveNote();
+  if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) S.filter = 'all'; S.tab = 'crates'; S.crateId = id; }
+  else { S.tab = h === '#starred' ? 'starred' : 'crates'; S.crateId = null; }
+  window.scrollTo(0, 0); render();
+}
 window.addEventListener('hashchange', route);
 
 /* ---------- boot ---------- */
 async function start() {
   S.me = ls.get('ca:me') || null;
-  route(); draw();
   const conn = readConn();
+  route(); draw();
   if (!conn) return startLocal();
   CONN = conn;
   slowTimer = setTimeout(() => { S.slow = true; render(); }, 10000);
