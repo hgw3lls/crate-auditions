@@ -6,20 +6,30 @@
 <title>Crate auditions</title>
 <meta name="description" content="Audition crates of music, vote, star, take notes and build final crates together.">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=localStorage.getItem('ca:theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t}catch(e){}</script>
 <meta name="theme-color" content="#ffffff">
 <style>
-/* layout: one column, phone first, brutalist. White page, black ink, hard 2-3px rules, no radius, no shadow, no grey.
+/* layout: one column, phone first, brutalist. Black ink on white, or white on black in dark mode; hard 2-3px rules, no radius, no shadow, no grey.
    Selected things invert to black. Uppercase grotesque for names and controls, mono for small facts.
    You are the ink colour; other listeners get one flat colour each. */
 :root{
-  --bg:#fff; --fg:#000; --l0:#0000f0; --l1:#b000b0; --l2:#007a00; --l3:#b85000; --warn:#e00000;
+  --bg:#fff; --fg:#000; --ph:#767676; --l0:#0000f0; --l1:#b000b0; --l2:#007a00; --l3:#b85000; --warn:#e00000;
   --sans:"Helvetica Neue",Helvetica,Arial,sans-serif; --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  color-scheme:only light;
+  color-scheme:light dark;
 }
+/* the scheme follows the system unless the menu pins one, which it does by rewriting the color-scheme meta */
+:root:has(> head > meta[name="color-scheme"][content="light"]){color-scheme:light}
+:root:has(> head > meta[name="color-scheme"][content="dark"]){color-scheme:dark}
+@supports (color:light-dark(#000,#fff)){
+  :root{ --bg:light-dark(#fff,#000); --fg:light-dark(#000,#fff); --ph:light-dark(#767676,#8c8c8c);
+    --l0:light-dark(#0000f0,#7090ff); --l1:light-dark(#b000b0,#ff70ff); --l2:light-dark(#007a00,#38d838); --l3:light-dark(#b85000,#ffa030); --warn:light-dark(#e00000,#ff5050); }
+}
+@supports not (color:light-dark(#000,#fff)){ :root{color-scheme:light!important} }
 *{box-sizing:border-box;border-radius:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;background:var(--bg)}
-body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--fg);font:16px/1.35 var(--sans);padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--fg);font:16px/1.35 var(--sans);padding-bottom:calc(var(--pb,0px) + 40px)}
 button,input,textarea{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 a{color:inherit}
@@ -41,7 +51,7 @@ p{margin:0}
 #sync[data-s="local"] i{background:var(--bg)}
 #who span{font-weight:900;font-size:19px}
 .ban{padding:10px 16px;font:12px/1.4 var(--mono);border-bottom:2px solid var(--fg)}
-.ban.warn{background:var(--warn);color:#fff}
+.ban.warn{background:var(--warn);color:var(--bg)}
 .lnk{text-decoration:underline;font-weight:700;padding:4px 0}
 .lnk:disabled{text-decoration:line-through;opacity:.35}
 
@@ -84,7 +94,7 @@ h1{font-size:clamp(34px,11vw,56px);line-height:.92;margin:0;font-weight:900;text
 .notes label,legend,.field label{font:700 12px var(--mono);text-transform:uppercase}
 textarea,input[type="text"]{width:100%;border:2px solid var(--fg);background:var(--bg);padding:11px 12px;font-size:16px;line-height:1.45}
 textarea:focus,input[type="text"]:focus{outline:3px solid var(--fg);outline-offset:0}
-::placeholder{color:#767676;opacity:1}
+::placeholder{color:var(--ph);opacity:1}
 #note-mine{min-height:110px;resize:vertical}
 .on-note{padding-left:10px;border-left:6px solid var(--k);white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
 .on-note b{display:block;font:700 12px var(--mono);text-transform:uppercase;color:var(--k)}
@@ -111,7 +121,7 @@ textarea:focus,input[type="text"]:focus{outline:3px solid var(--fg);outline-offs
 dialog{border:3px solid var(--fg);border-bottom:0;padding:0;background:var(--bg);color:var(--fg);width:100%;max-width:640px;margin:auto auto 0;max-height:88%}
 @media (min-width:700px){dialog{margin:auto;border-bottom:3px solid var(--fg);max-width:480px}}
 dialog:modal{overscroll-behavior:contain}
-dialog::backdrop{background:rgb(255 255 255 / .82);overflow:hidden;overscroll-behavior:contain}
+dialog::backdrop{background:color-mix(in srgb,var(--bg) 82%,transparent);overflow:hidden;overscroll-behavior:contain}
 .dlg{padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px}
 .dlg h2{margin:0;font-size:24px;font-weight:900;text-transform:uppercase;letter-spacing:-.02em;line-height:1}
 .dlg .acts{justify-content:flex-end}
@@ -127,10 +137,16 @@ legend{padding:0}
 pre.code{margin:8px 0 0;padding:10px;border:2px solid var(--fg);font:12px/1.5 var(--mono);overflow-x:auto}
 .steps{margin:8px 0 0;padding-left:20px;display:grid;gap:6px;font-size:14px}
 details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:uppercase}
-#toasts{position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:6px;z-index:50;pointer-events:none;width:min(440px,calc(100vw - 32px))}
+#toasts{position:fixed;left:50%;bottom:calc(var(--pb,0px) + 12px);transform:translateX(-50%);display:grid;gap:6px;z-index:50;pointer-events:none;width:min(440px,calc(100vw - 32px))}
 .toast{background:var(--fg);color:var(--bg);padding:12px 14px;font:700 12px/1.4 var(--mono);text-transform:uppercase}
-.toast.warn{background:var(--warn);color:#fff}
-#dropveil{position:fixed;inset:10px;border:4px dashed var(--fg);background:rgb(255 255 255 / .92);display:grid;place-items:center;z-index:60;font-weight:900;font-size:24px;text-transform:uppercase;pointer-events:none}
+.toast.warn{background:var(--warn);color:var(--bg)}
+#dropveil{position:fixed;inset:10px;border:4px dashed var(--fg);background:color-mix(in srgb,var(--bg) 92%,transparent);display:grid;place-items:center;z-index:60;font-weight:900;font-size:24px;text-transform:uppercase;pointer-events:none}
+.sec{padding:18px 16px 7px;font:700 12px var(--mono);text-transform:uppercase;border-bottom:1px solid var(--fg)}
+.mi.big{font-size:40px;font-weight:900;line-height:1;min-height:76px}
+#yt{aspect-ratio:16/9;max-height:34vh;width:100%;background:#000;border-bottom:2px solid var(--fg)}
+#yt.off{position:absolute;left:0;bottom:0;width:200px;height:200px;max-height:none;border:0;opacity:0;pointer-events:none;clip-path:inset(50%)}
+#yt iframe{width:100%;height:100%;display:block;border:0}
+#p-find{font-weight:800;font-size:13px;text-transform:uppercase;text-decoration:underline;padding:10px 0;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -144,8 +160,9 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 <main id="main"></main>
 
 <footer id="player" hidden><div class="in">
+  <div id="yt" class="off" hidden><div id="yt-p"></div></div>
   <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in track">
-  <div class="p1"><div class="pt"><span id="p-title"></span><span id="p-sub"></span></div><button id="p-keep" data-act="keep">Keep listening</button></div>
+  <div class="p1"><div class="pt"><span id="p-title"></span><span id="p-sub"></span></div><button id="p-keep" data-act="keep">Keep listening</button><a id="p-find" target="_blank" rel="noopener" hidden>Find on YouTube ↗</a></div>
   <div class="p2" id="p-ctl"></div>
 </div></footer>
 <audio id="au" preload="auto"></audio>
@@ -155,14 +172,15 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 <dialog id="d-who" closedby="any" aria-labelledby="who-t"><div class="dlg">
   <h2 id="who-t">Who's listening?</h2>
   <div id="who-list"></div>
-  <form id="who-form" class="inl"><input type="text" id="who-name" maxlength="30" placeholder="Add your name" aria-label="Add a listener" autocomplete="off"><button class="btn pri" type="submit">Add</button></form>
 </div></dialog>
 
 <dialog id="d-load" closedby="any" aria-labelledby="load-t"><div class="dlg">
   <h2 id="load-t">Load music</h2>
-  <p class="sm mut">Pick the folder that holds your crate folders. Each sub-folder becomes a crate. Audio stays on this device, so pick it again each visit.</p>
+  <p class="sm">Audio files stay on this device, so pick them again each visit. Each sub-folder becomes a crate.</p>
   <div class="acts" style="justify-content:flex-start"><button class="btn pri" data-act="pick-folder">Choose folder</button><button class="btn" data-act="pick-files">Choose files</button></div>
-  <div class="field"><label class="sm mut" for="loose-name">Loose files go into a crate named</label><input type="text" id="loose-name" maxlength="60" value="Loose tracks"></div>
+  <div class="field"><label for="loose-name">Loose files go into a crate named</label><input type="text" id="loose-name" maxlength="60" value="Loose tracks"></div>
+  <p class="sm">Or bring in a track list (CSV) with crate, artist, title and YouTube link columns. A track you don’t hold as a file plays from its link.</p>
+  <div class="acts" style="justify-content:flex-start"><button class="btn" data-act="pick-list">Choose track list</button></div>
 </div></dialog>
 
 <dialog id="d-export" closedby="any" aria-labelledby="ex-t"><div class="dlg">
@@ -197,6 +215,7 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 
 <input type="file" id="pick-folder" webkitdirectory multiple hidden>
 <input type="file" id="pick-files" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.aif,.aiff" hidden>
+<input type="file" id="pick-list" accept=".csv,text/csv" hidden>
 <div id="toasts" aria-live="polite"></div>
 <div id="dropveil" hidden>Drop your music folder</div>
 
@@ -228,9 +247,14 @@ function toast(msg, kind) { const t = document.createElement('div'); t.className
 function openDlg(id) { const d = $('#' + id); if (!d.open) d.showModal(); return d; }
 const closeDlg = id => { const d = $('#' + id); if (d.open) d.close(); };
 function confirmDlg(title, body, ok) { const d = $('#d-confirm'); $('#cf-t').textContent = title; $('#cf-b').textContent = body; $('#cf-ok').textContent = ok; d.returnValue = ''; d.showModal(); return new Promise(res => d.addEventListener('close', () => { const v = d.returnValue; d.returnValue = ''; res(v === 'yes'); }, {once: true})); }
-let txResolve = null;
-function askText(title, initial, ok) { const d = $('#d-text'); $('#tx-t').textContent = title; $('#tx-ok').textContent = ok || 'Save'; const i = $('#tx-in'); i.value = initial || ''; d.showModal(); i.focus(); i.select(); return new Promise(res => { txResolve = res; }); }
+let txResolve = null, txEmpty = false;
+function askText(title, initial, ok, empty) { txEmpty = !!empty; const d = $('#d-text'); $('#tx-t').textContent = title; $('#tx-ok').textContent = ok || 'Save'; const i = $('#tx-in'); i.maxLength = empty ? 300 : 60; i.value = initial || ''; d.showModal(); i.focus(); i.select(); return new Promise(res => { txResolve = res; }); }
 async function copyText(t, okMsg) { try { await navigator.clipboard.writeText(t); toast(okMsg); } catch { toast('Copying is blocked in this browser.', 'warn'); } }
+let theme = ls.get('ca:theme'); if (theme !== 'light' && theme !== 'dark') theme = '';
+function applyTheme() { $('meta[name="color-scheme"]').content = theme || 'light dark'; $('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor; }
+function setTheme(t) { theme = t === 'light' || t === 'dark' ? t : ''; if (theme) ls.set('ca:theme', theme); else ls.del('ca:theme'); applyTheme(); }
+window.addEventListener('storage', e => { if (e.key === 'ca:theme') { theme = e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : ''; applyTheme(); } });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 /* ---------- state ---------- */
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
@@ -239,7 +263,9 @@ const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail:
   audLen: +(ls.get('ca:audLen') || 30), auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
 const Files = new Map();            // track id -> File (this device only)
 const NOMARK = Object.freeze({});
-let TI = new Map(), LS = [], CONN = null;
+let TI = new Map(), LS = [], CONN = null, HASY = false;
+const WHO = [['lt', 'T'], ['lm', 'M']];   // the two listeners; anyone added before stays listed
+const isWho = id => WHO.some(w => w[0] === id);
 
 /* ---------- store: one shape, two backends (shared database or this browser) ---------- */
 function locGet(path) { const p = path.split('/'), d = S.data; return p[0] === 'marks' ? d.marks[p[1]]?.[p[3]] : d[p[0]][p[1]]; }
@@ -310,17 +336,18 @@ function afterData() {
     maybeMigrate();
     S.loading = !ready.has('crates/') && !Object.keys(S.data.crates).length;
     if (ready.has('crates/') && ready.has('listeners/') && ready.has('sets/')) { S.slow = false; clearTimeout(slowTimer); }
-    for (const lid in S.data.listeners) SharedBackend.sub('marks/' + lid + '/crates', map => { S.data.marks[lid] = map; });
-    if (S.me && ready.has('listeners/') && !S.data.listeners[S.me]) S.me = null;
-  } else { S.loading = false; if (S.me && !S.data.listeners[S.me]) S.me = null; }
+    for (const lid of new Set([...WHO.map(w => w[0]), ...Object.keys(S.data.listeners)])) SharedBackend.sub('marks/' + lid + '/crates', map => { S.data.marks[lid] = map; });
+    if (S.me && ready.has('listeners/') && !S.data.listeners[S.me] && !isWho(S.me)) S.me = null;
+  } else { S.loading = false; if (S.me && !S.data.listeners[S.me] && !isWho(S.me)) S.me = null; }
   render();
 }
 
 /* ---------- derived ---------- */
 function reindex() {
   TI = new Map(); const cr = S.data.crates;
-  for (const c in cr) for (const t of (cr[c].tracks || [])) TI.set(t.id, {c, t});
-  LS = Object.entries(S.data.listeners).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.at - b.at || natcmp(a.id, b.id));
+  HASY = false;
+  for (const c in cr) for (const t of (cr[c].tracks || [])) { TI.set(t.id, {c, t}); if (t.y) HASY = true; }
+  LS = Object.entries({...Object.fromEntries(WHO.map(([id, name], i) => [id, {name, at: i}])), ...S.data.listeners}).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.at - b.at || natcmp(a.id, b.id));
   let k = 0; for (const l of LS) l.color = l.id === S.me ? 'currentColor' : `var(--l${k++ % 4})`;
 }
 const crateList = () => Object.entries(S.data.crates).map(([id, c]) => ({id, name: String(c.name || 'Crate'), tracks: c.tracks || []})).sort((a, b) => natcmp(a.name, b.name));
@@ -332,6 +359,9 @@ const setsOf = tid => setList().filter(s => s.items[tid]);
 function stats(c, lid) { let heard = 0, up = 0, down = 0, star = 0; const m = cmark(lid, c.id).m || {}; for (const t of c.tracks) { const x = m[t.id]; if (!x) continue; if (x.l) heard++; if (x.v === 1) up++; if (x.v === -1) down++; if (x.s) star++; } return {heard, up, down, star}; }
 function passes(tid) { const f = S.filter; if (tid === P.id || f === 'all') return true; if (f === 'unheard') return !mk(S.me, tid).l; return LS.some(l => mk(l.id, tid).s); }
 const heardWord = l => l === 2 ? 'Listened in full' : l === 1 ? 'Auditioned' : 'Unheard';
+const tname = t => (t.a ? t.a + ' – ' : '') + t.t;
+const searchUrl = t => 'https://www.youtube.com/results?search_query=' + encodeURIComponent((t.a ? t.a + ' ' : '') + t.t);
+const trackSub = t => [esc(t.a), esc(t.yr), t.d ? fmt(t.d) : '', t.a && !playable(t.id) ? 'no link' : ''].filter(Boolean).join(' · ');
 
 /* ---------- actions on data ---------- */
 function needMe() { if (S.me) return true; openWho(); return false; }
@@ -384,7 +414,7 @@ function drawBanner() {
   if (S.refused) h = `<div class="ban warn">The shared database refused access, so nothing is saving. <button class="lnk" data-act="sync">Check setup</button></div>`;
   else if (S.mode === 'shared' && S.slow) h = `<div class="ban warn">Can’t reach the shared database. Changes save when the connection is back.</div>`;
   else if (S.connFail) h = `<div class="ban warn">Shared data didn’t load. Saving on this device only until you reload.</div>`;
-  else if (!S.loading && TI.size && !Files.size) h = `<div class="ban">No audio on this device yet. <button class="lnk" data-act="load">Load music</button></div>`;
+  else if (!S.loading && TI.size && !Files.size && !HASY) h = `<div class="ban">No audio on this device yet. <button class="lnk" data-act="load">Load music</button></div>`;
   setHTML($('#banner'), h);
 }
 function marksHTML(tid) {
@@ -415,13 +445,15 @@ function drawCrate(c) {
   if (fresh || (document.activeElement !== ta && !noteTimer && ta.value !== (mine.note || ''))) ta.value = mine.note || '';
   const n = c.tracks.length, total = c.tracks.reduce((a, t) => a + (t.d || 0), 0), ms = stats(c, S.me), starred = c.tracks.filter(t => LS.some(l => mk(l.id, t.id).s)).length;
   $('#c-name').textContent = c.name;
-  $('#c-sub').textContent = `${ms.heard}/${n} heard${total ? ' · ' + fmtLong(total) : ''}`;
+  const can = c.tracks.filter(t => playable(t.id)).length;
+  $('#c-sub').textContent = `${ms.heard}/${n} heard${total ? ' · ' + fmtLong(total) : ''}${can < n ? ` · ${can} playable here` : ''}`;
   setHTML($('#c-acts'), `<button class="btn pri" data-act="aud-unheard" data-fk="au">${IC.play} Unheard</button>
     <span class="seg" role="group" aria-label="How tracks play"><button data-act="pmode" data-m="audition" data-fk="pm-a" aria-pressed="${S.playMode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pm-f" aria-pressed="${S.playMode === 'full'}">Full</button></span>`);
   const fb = (k, label) => `<button data-act="filter" data-f="${k}" data-fk="f-${k}" aria-pressed="${S.filter === k}">${label}</button>`;
   setHTML($('#c-filt'), fb('all', `All ${n}`) + fb('unheard', `Unheard ${n - ms.heard}`) + fb('starred', `Starred ${starred}`));
   const rows = c.tracks.filter(t => passes(t.id));
-  setHTML($('#c-tracks'), rows.length ? rows.map(t => rowHTML(t, t.d ? fmt(t.d) : '')).join('') : `<li class="empty mut">Nothing here.</li>`);
+  let sec = null;
+  setHTML($('#c-tracks'), rows.length ? rows.map(t => { const g = t.g || '', h = g !== sec && g ? `<li class="sec">${esc(g)}</li>` : ''; sec = g; return h + rowHTML(t, trackSub(t)); }).join('') : `<li class="empty mut">Nothing here.</li>`);
   setHTML($('#onotes'), LS.filter(l => l.id !== S.me).map(l => { const o = cmark(l.id, c.id).note; return o && o.trim() ? `<p class="on-note" style="--k:${l.color}"><b>${esc(l.name)}</b>${esc(o)}</p>` : ''; }).join(''));
 }
 let noteTimer = 0;
@@ -438,71 +470,113 @@ function drawStarred() {
     const items = setItems(cur), dur = items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0);
     $('#s-tools').hidden = false;
     setHTML($('#s-tools'), `<span class="mut">${items.length} track${items.length === 1 ? '' : 's'}${dur ? ' · ' + fmtLong(dur) : ''}</span><button data-act="rename-set" data-fk="st-r">Rename</button><button data-act="del-set" data-fk="st-d">Delete</button>`);
-    setHTML($('#s-list'), items.length ? items.map((i, n) => rowHTML(TI.get(i.tid).t, `${n + 1} · ${cname(i.tid)}`,
+    setHTML($('#s-list'), items.length ? items.map((i, n) => rowHTML(TI.get(i.tid).t, `${n + 1} · ${esc(TI.get(i.tid).t.a) || cname(i.tid)}`,
       `<div class="ord"><button class="lnk" data-act="set-up" data-fk="o-u"${n ? '' : ' disabled'}>Move up</button><button class="lnk" data-act="set-down" data-fk="o-d"${n < items.length - 1 ? '' : ' disabled'}>Move down</button><button class="lnk" data-act="set-rm" data-fk="o-x">Remove</button></div>`)).join('')
       : `<li class="empty mut">Empty. Pick a starred track and press + in the player to add it here.</li>`);
   } else {
     $('#s-tools').hidden = true;
-    setHTML($('#s-list'), starred.length ? starred.map(t => rowHTML(t, [cname(t.id), ...setsOf(t.id).map(s => esc(s.name))].join(' · '))).join('')
+    setHTML($('#s-list'), starred.length ? starred.map(t => rowHTML(t, [esc(t.a), cname(t.id), ...setsOf(t.id).map(s => esc(s.name))].filter(Boolean).join(' · '))).join('')
       : `<li class="empty mut">Nothing starred yet. Star tracks while you listen and they collect here.</li>`);
   }
 }
 
-/* ---------- player: one bar for the selected track ---------- */
+/* ---------- player: one bar for the selected track. Plays the local file, or else the track's YouTube video ---------- */
 const au = $('#au');
-const P = {id: null, mode: null, queue: [], qi: -1, start: 0, end: 0, unheardOnly: false, url: null, full90: false};
+const P = {id: null, mode: null, src: null, queue: [], qi: -1, start: 0, end: 0, armed: false, unheardOnly: false, url: null, full90: false};
+let ytp = null, ytOk = false, ytWant = '', ytHas = '', ytState = -1, ytBoot = false, ytPoll = 0, ytShow = false, ytIdle = 0, ytErr = false, lastVol = 1;
+const ytOf = t => t && /^[\w-]{11}$/.test(t.y || '') ? t.y : '';
+const playable = tid => Files.has(tid) || !!ytOf(TI.get(tid)?.t);
+const E = {   // the one set of controls both sources answer to
+  time: () => P.src === 'yt' ? (ytOk && ytp.getCurrentTime()) || 0 : au.currentTime || 0,
+  dur: () => P.src === 'yt' ? (ytOk && ytp.getDuration()) || 0 : isFinite(au.duration) ? au.duration : 0,
+  seek(t) { if (P.src === 'yt') { if (ytOk) ytp.seekTo(t, true); } else if (P.src) au.currentTime = t; },
+  play() { if (P.src === 'yt') { if (ytOk) ytp.playVideo(); } else if (P.src) au.play().catch(() => {}); },
+  pause() { if (ytOk && P.src === 'yt') ytp.pauseVideo(); au.pause(); },
+  paused: () => P.src === 'yt' ? ytState !== 1 && ytState !== 3 : au.paused,
+  vol(v) { if (v === lastVol) return; lastVol = v; au.volume = v; if (ytOk) ytp.setVolume(Math.round(v * 100)); },
+};
+function arm(d) {   // a quick listen starts 30% in, where the track has usually got going
+  P.armed = true; if (P.mode !== 'audition') return;
+  P.start = d > S.audLen * 1.6 ? Math.min(d * 0.3, d - S.audLen - 2) : 0; P.end = Math.min(d, P.start + S.audLen);
+}
+function ytStop() { clearInterval(ytPoll); ytPoll = 0; if (ytOk) ytp.stopVideo(); }
+function ytPlay(vid) {
+  ytWant = vid; ytState = 3; ytShow = false; ytIdle = 0; ytErr = false; $('#yt').hidden = false;
+  if (!ytPoll) ytPoll = setInterval(() => { tick(); ytWatch(); }, 250);
+  if (ytOk) { ytHas = vid; ytp.loadVideoById(vid); return; }
+  if (ytBoot) return; ytBoot = true;
+  window.onYouTubeIframeAPIReady = () => { ytHas = ytWant;
+    ytp = new YT.Player('yt-p', {host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', videoId: ytHas, playerVars: {playsinline: 1, rel: 0, autoplay: 1}, events: {
+      onReady: () => { ytOk = true; if (P.src !== 'yt') return ytp.stopVideo(); if (ytWant !== ytHas) { ytHas = ytWant; ytp.loadVideoById(ytHas); } else ytp.playVideo(); },
+      onStateChange: e => { ytState = e.data; if (P.src !== 'yt') return;
+        if (e.data === 1 || e.data === 3) { ytIdle = 0; ytShow = false; } else if (e.data === -1 || e.data === 5) ytIdle = ytIdle || Date.now();
+        if (e.data === 1 && !P.armed) { const d = E.dur(); if (d) { arm(d); if (P.start > 0.5) ytp.seekTo(P.start, true); } }
+        if (e.data === 0) { bumpHeard(P.id, P.mode === 'full' ? 2 : 1); advance(true); }
+        drawPlayer(); },
+      onError: () => { if (P.src !== 'yt') return; ytState = -1; ytErr = true; ytShow = false; toast('This video can’t be played here. Open it on YouTube, or give the track another link from the menu.', 'warn'); drawPlayer(); },
+    }}); };
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = () => { ytBoot = false; ytState = -1; toast('YouTube didn’t load. Check your connection.', 'warn'); drawPlayer(); };
+  document.head.append(s);
+}
+function ytWatch() {   // some phones only start a video from a tap on the video itself: show it for that one tap, then hide it again
+  if (P.src !== 'yt' || ytShow || ytErr || !ytIdle || Date.now() - ytIdle < 3500) return;
+  ytShow = true; toast('Tap the video once to start the sound. It hides again after.'); drawPlayer();
+}
 function listIds(el) { const l = el.closest('[data-list]'); return l ? $$('[data-t]', l).map(e => e.dataset.t) : []; }
 function select(tid, queue, unheardOnly) {
   if (queue) { P.queue = queue; P.unheardOnly = !!unheardOnly; }
-  P.qi = P.queue.indexOf(tid); P.id = tid; P.full90 = false; P.start = P.end = 0;
+  P.qi = P.queue.indexOf(tid); P.id = tid; P.full90 = false; P.armed = false; P.start = P.end = 0;
   if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
-  const src = Files.get(tid);
-  if (!src) { P.mode = null; au.pause(); au.removeAttribute('src'); au.load(); render(); return false; }
-  P.mode = S.playMode; P.url = URL.createObjectURL(src);
-  au.src = P.url; au.volume = 1; au.muted = P.mode === 'audition';
-  au.play().catch(() => {});
-  render(); return true;
+  const file = Files.get(tid), vid = file ? '' : ytOf(TI.get(tid)?.t);
+  E.vol(1);
+  if (!file) { au.pause(); if (au.getAttribute('src')) { au.removeAttribute('src'); au.load(); } }
+  if (!vid) ytStop();
+  P.src = file ? 'file' : vid ? 'yt' : null; P.mode = P.src ? S.playMode : null;
+  if (file) { P.url = URL.createObjectURL(file); au.src = P.url; au.muted = P.mode === 'audition'; au.play().catch(() => {}); }
+  else if (vid) ytPlay(vid);
+  render(); return !!P.src;
 }
 au.addEventListener('loadedmetadata', () => {
-  const d = au.duration; if (!isFinite(d)) { au.muted = false; return; }
-  if (P.mode === 'audition') {
-    P.start = d > S.audLen * 1.6 ? Math.min(d * 0.3, d - S.audLen - 2) : 0; P.end = Math.min(d, P.start + S.audLen);
-    if (P.start > 0.5) { au.addEventListener('seeked', () => { au.muted = false; }, {once: true}); au.currentTime = P.start; } else au.muted = false;
-  } else au.muted = false;
+  if (P.src !== 'file') return; const d = au.duration; if (!isFinite(d)) { au.muted = false; return; }
+  arm(d);
+  if (P.mode === 'audition' && P.start > 0.5) { au.addEventListener('seeked', () => { au.muted = false; }, {once: true}); au.currentTime = P.start; } else au.muted = false;
   tick();
 });
 function tick() {
-  if (!P.id || !P.mode) return; const t = au.currentTime, d = au.duration || 0;
+  if (!P.id || !P.mode) return; const t = E.time(), d = E.dur();
   if (P.mode === 'audition' && P.end) {
     if (t - P.start >= 4) bumpHeard(P.id, 1);
-    const left = P.end - t; au.volume = left < 0.8 ? Math.max(0, left / 0.8) : 1;
+    const left = P.end - t; E.vol(left < 0.8 ? Math.max(0, left / 0.8) : 1);
     if (left <= 0.05) return advance(true);
   } else if (P.mode === 'full' && d) { if (t >= 15 || t >= d * 0.5) bumpHeard(P.id, 1); if (!P.full90 && t >= d * 0.9) { P.full90 = true; bumpHeard(P.id, 2); } }
   drawTime();
 }
 function drawTime() {
-  const e = P.id && TI.get(P.id); if (!e) return; const t = au.currentTime || 0, d = au.duration || 0, crate = S.data.crates[e.c]?.name || '';
-  $('#p-sub').textContent = crate + ' · ' + (!P.mode ? 'no audio on this device' : P.mode === 'audition' && P.end ? `quick, ${fmt(Math.max(0, P.end - t))} left` : `${fmt(t)} / ${fmt(d) || '0:00'}`);
+  const e = P.id && TI.get(P.id); if (!e) return; const t = E.time(), d = E.dur();
+  $('#p-sub').textContent = (e.t.a || S.data.crates[e.c]?.name || '') + ' · ' + (!P.mode ? (e.t.a ? 'no link yet' : 'not on this device') : P.mode === 'audition' && P.end ? `${fmt(Math.max(0, P.end - t))} left` : `${fmt(t)} / ${fmt(d) || '0:00'}`);
   if (!seeking) $('#seek').value = d && P.mode ? Math.round(t / d * 1000) : 0;
 }
-au.addEventListener('timeupdate', tick);
-au.addEventListener('ended', () => { if (!P.id) return; bumpHeard(P.id, P.mode === 'full' ? 2 : 1); advance(true); });
+au.addEventListener('timeupdate', () => { if (P.src === 'file') tick(); });
+au.addEventListener('ended', () => { if (!P.id || P.src !== 'file') return; bumpHeard(P.id, P.mode === 'full' ? 2 : 1); advance(true); });
 au.addEventListener('play', drawPlayer); au.addEventListener('pause', drawPlayer);
-au.addEventListener('error', () => { if (P.id && P.mode && au.getAttribute('src')) toast('This file can’t be played in this browser.', 'warn'); });
+au.addEventListener('error', () => { if (P.id && P.src === 'file' && au.getAttribute('src')) toast('This file can’t be played in this browser.', 'warn'); });
 function advance(auto) {
-  if (auto && !S.auto) { au.pause(); au.volume = 1; if (P.mode === 'audition') P.mode = 'full'; render(); return; }
-  for (let i = P.qi + 1; i < P.queue.length; i++) { const id = P.queue[i]; if (!TI.has(id) || (P.unheardOnly && mk(S.me, id).l) || (auto && !Files.has(id))) continue; select(id); return; }
-  au.pause(); au.volume = 1; toast('End of the list.'); render();
+  const rest = () => { E.pause(); E.vol(1); if (P.mode === 'audition') P.mode = 'full'; render(); };
+  if (auto && !S.auto) return rest();
+  for (let i = P.qi + 1; i < P.queue.length; i++) { const id = P.queue[i]; if (!TI.has(id) || (P.unheardOnly && mk(S.me, id).l) || (auto && !playable(id))) continue; select(id); return; }
+  rest(); toast('End of the list.');
 }
-function back() { for (let i = P.qi - 1; i >= 0; i--) if (TI.has(P.queue[i])) return select(P.queue[i]); if (P.mode) au.currentTime = P.mode === 'audition' ? P.start : 0; }
-function stopPlayer() { au.pause(); au.removeAttribute('src'); au.load(); if (P.url) { URL.revokeObjectURL(P.url); P.url = null; } P.id = null; P.mode = null; P.queue = []; }
-function keepListening() { if (!P.id || P.mode !== 'audition') return; P.mode = 'full'; au.volume = 1; au.play().catch(() => {}); tick(); render(); }
-function toggle() { if (!P.id) return; if (!P.mode) { if (Files.has(P.id)) select(P.id); else toast('Load music to listen on this device.', 'warn'); return; } if (au.paused) au.play().catch(() => {}); else au.pause(); }
+function back() { for (let i = P.qi - 1; i >= 0; i--) if (TI.has(P.queue[i])) return select(P.queue[i]); if (P.mode) E.seek(P.mode === 'audition' ? P.start : 0); }
+function stopPlayer() { au.pause(); if (au.getAttribute('src')) { au.removeAttribute('src'); au.load(); } ytStop(); if (P.url) { URL.revokeObjectURL(P.url); P.url = null; } P.id = null; P.mode = null; P.src = null; P.queue = []; }
+function keepListening() { if (!P.id || P.mode !== 'audition') return; P.mode = 'full'; E.vol(1); E.play(); tick(); render(); }
+function toggle() { if (!P.id) return; if (!P.mode) { if (playable(P.id)) select(P.id); else toast('No file or link for this track yet.', 'warn'); return; } if (E.paused()) E.play(); else E.pause(); }
 function drawPlayer() {
   const el = $('#player'), e = P.id && TI.get(P.id);
   el.hidden = !e; if (!e) return;
-  const m = mk(S.me, P.id), idle = au.paused || !P.mode;
-  $('#p-title').textContent = e.t.t; $('#p-keep').hidden = P.mode !== 'audition'; $('#seek').disabled = !P.mode;
+  const m = mk(S.me, P.id), idle = E.paused() || !P.mode, find = $('#p-find');
+  $('#p-title').textContent = e.t.t; $('#p-keep').hidden = P.mode !== 'audition'; $('#seek').disabled = !P.mode; $('#yt').hidden = P.src !== 'yt'; $('#yt').classList.toggle('off', !ytShow);
+  find.hidden = !!P.mode; if (!P.mode) find.href = searchUrl(e.t);
   const ctl = $('#p-ctl'); ctl.dataset.t = P.id;
   setHTML(ctl, `<button class="pb play" data-act="toggle" data-fk="p-t" aria-label="${idle ? 'Play' : 'Pause'}">${idle ? IC.play : IC.pause}</button>
     <button class="pb" data-act="next" data-fk="p-n" aria-label="Next track">${IC.next}</button>
@@ -516,26 +590,87 @@ function drawPlayer() {
 }
 let seeking = false;
 $('#seek').addEventListener('input', () => { seeking = true; });
-$('#seek').addEventListener('change', e => { seeking = false; if (P.mode && au.duration) { au.currentTime = e.target.value / 1000 * au.duration; if (P.mode === 'audition' && (au.currentTime < P.start || au.currentTime > P.end)) keepListening(); } });
+$('#seek').addEventListener('change', e => { seeking = false; const d = E.dur(); if (P.mode && d) { const t = e.target.value / 1000 * d; E.seek(t); if (P.mode === 'audition' && (t < P.start || t > P.end)) keepListening(); } });
+new ResizeObserver(() => document.documentElement.style.setProperty('--pb', $('#player').offsetHeight + 'px')).observe($('#player'));
 
 /* ---------- loading music ---------- */
 const AUDIO_RE = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|aif|aiff)$/i;
+/* A file and a listed track are the same track when their names match once case, accents, punctuation and a leading track number are ignored. */
+const nk = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
+const fileKey = base => nk(base.replace(/^\s*\d{1,3}\s*[-._)\s]\s*/, ''));
+function keyMap(tracks) {
+  const m = new Map(), put = (k, t) => { if (k && !m.has(k)) m.set(k, t); };
+  for (const t of tracks) { if (t.a) { put(nk(t.a + t.t), t); put(nk(t.t + t.a), t); } else put(fileKey(t.t), t); }
+  for (const t of tracks) put(nk(t.t), t);
+  return m;
+}
+function crateName(s) {   // "1", "01", "crate 1" and "Crate 1 - anything" are all Crate 1
+  s = String(s || '').normalize('NFC').trim().slice(0, 120);
+  const m = s.match(/^(?:crate[\s_-]*0*(\d{1,3})\b|0*(\d{1,3})$)/i);
+  return m ? 'Crate ' + (m[1] || m[2]) : s;
+}
+function ytId(s) { s = String(s || '').trim(); const m = s.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})(?![\w-])/); return m ? m[1] : /^[\w-]{11}$/.test(s) ? s : ''; }
+function parseCSV(text) {
+  const rows = []; let row = [], cur = '', q = false; text = text.replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++) { const c = text[i];
+    if (q) { if (c !== '"') cur += c; else if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; rows.push(row); row = []; }
+    else cur += c; }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+function importList(text) {   // a CSV track list: crate, position, section, year, artist, title and a YouTube id or link
+  if (S.loading || S.mode === 'boot') { toast('Still connecting. Try again in a moment.', 'warn'); return; }
+  const rows = parseCSV(String(text || '')).filter(r => r.some(x => x.trim()));
+  const head = (rows[0] || []).map(h => h.trim().toLowerCase().replace(/[\s-]+/g, '_'));
+  const col = (...names) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+  const cT = col('title', 'track', 'song', 'name'), cA = col('artist', 'artists'), cC = col('crate', 'crate_name', 'playlist', 'folder'), cP = col('position', 'pos', 'order'),
+    cS = col('section'), cY = col('year'), cV = col('youtube_video_id', 'video_id', 'youtube_id'), cU = col('youtube_url', 'youtube', 'url', 'link', 'embed_url');
+  if (cT < 0 || rows.length < 2) { toast('That list needs a header row with a “title” column.', 'warn'); return; }
+  const groups = new Map();
+  rows.slice(1).forEach((r, n) => { const g = i => i >= 0 ? (r[i] || '').trim() : '', title = g(cT); if (!title) return;
+    const cn = crateName(g(cC) || 'Track list'); if (!groups.has(cn)) groups.set(cn, []);
+    groups.get(cn).push({pos: parseFloat(g(cP)) || n + 1, n, t: title, a: g(cA), g: g(cS), yr: g(cY), y: ytId(g(cV)) || ytId(g(cU))}); });
+  let total = 0, links = 0;
+  for (const [name, list] of groups) {
+    list.sort((a, b) => a.pos - b.pos || a.n - b.n);
+    const cid = hid('c', name), cur = S.data.crates[cid], tracks = cur ? (cur.tracks || []).map(t => ({...t})) : [], byId = new Map(tracks.map(t => [t.id, t])), held = keyMap(tracks.filter(t => !t.a));
+    for (const r of list) {
+      const tid = hid('t', name + '/' + (r.a ? r.a + ' - ' : '') + r.t);
+      let t = byId.get(tid) || held.get(nk(r.a + r.t)) || held.get(nk(r.t + r.a)) || held.get(nk(r.t));   // a file loaded earlier keeps its id and its votes
+      if (!t) { t = {id: tid, f: ''}; byId.set(tid, t); tracks.push(t); }
+      t.t = r.t.slice(0, 200); if (r.a) t.a = r.a.slice(0, 120); if (r.g) t.g = r.g.slice(0, 80); if (r.yr) t.yr = r.yr.slice(0, 10); if (r.y) t.y = r.y;
+      total++; if (t.y) links++;
+    }
+    commit('crates/' + cid, 'set', {name, tracks, at: cur?.at || Date.now()});
+  }
+  if (!total) { toast('No tracks were found in that list.', 'warn'); return; }
+  toast(`${total} tracks in ${groups.size} crate${groups.size === 1 ? '' : 's'}. ${links} have a YouTube link.`);
+  closeDlg('d-load'); render();
+  if (!S.me) openWho();
+}
 function ingest(entries, looseName) {
   if (S.loading || S.mode === 'boot') { toast('Still connecting. Try again in a moment.', 'warn'); return; }
   const groups = new Map();
   for (const {file, rel} of entries) {
     if (file.name.startsWith('.') || !AUDIO_RE.test(file.name)) continue;
     const parts = rel.split('/').filter(Boolean); parts.pop();
-    const crate = (parts.length >= 2 ? parts.slice(1).join(' / ') : parts.length === 1 ? parts[0] : (looseName || 'Loose tracks')).normalize('NFC').slice(0, 120);
+    const crate = crateName(parts.length >= 2 ? parts.slice(1).join(' / ') : parts.length === 1 ? parts[0] : (looseName || 'Loose tracks'));
     if (!groups.has(crate)) groups.set(crate, []); groups.get(crate).push(file);
   }
   if (!groups.size) { toast('No audio files were found there.', 'warn'); return; }
   let nt = 0, total = 0;
   for (const [name, files] of groups) {
-    const cid = hid('c', name), cur = S.data.crates[cid], tracks = cur ? (cur.tracks || []).map(t => ({...t})) : [], have = new Set(tracks.map(t => t.id));
-    files.sort((a, b) => natcmp(a.name, b.name)); let added = 0;
-    for (const f of files) { const base = f.name.replace(/\.[^.]+$/, '').normalize('NFC'), tid = hid('t', name + '/' + base); Files.set(tid, f); total++; if (!have.has(tid)) { have.add(tid); tracks.push({id: tid, t: base.slice(0, 200), f: f.name.normalize('NFC').slice(0, 220)}); added++; } }
-    if (!cur || added) { nt += added; commit('crates/' + cid, 'set', {name, tracks, at: cur?.at || Date.now()}); }
+    const cid = hid('c', name), cur = S.data.crates[cid], tracks = cur ? (cur.tracks || []).map(t => ({...t})) : [], byId = new Map(tracks.map(t => [t.id, t])), km = keyMap(tracks);
+    files.sort((a, b) => natcmp(a.name, b.name)); let dirty = !cur;
+    for (const f of files) {
+      const base = f.name.replace(/\.[^.]+$/, '').normalize('NFC'), fname = f.name.normalize('NFC').slice(0, 220), tid = hid('t', name + '/' + base); total++;
+      const hit = byId.get(tid) || km.get(fileKey(base)) || km.get(nk(base));
+      if (hit) { Files.set(hit.id, f); if (!hit.f) { hit.f = fname; dirty = true; } continue; }
+      const t = {id: tid, t: base.slice(0, 200), f: fname}; byId.set(tid, t); tracks.push(t); Files.set(tid, f); nt++; dirty = true;
+    }
+    if (dirty) commit('crates/' + cid, 'set', {name, tracks, at: cur?.at || Date.now()});
   }
   toast(`Audio ready for ${total} track${total === 1 ? '' : 's'}` + (nt ? `, ${nt} new.` : '.'));
   closeDlg('d-load'); render();
@@ -575,8 +710,8 @@ function exportText(scope, fmtk) {
   if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets}, null, 2);
   if (fmtk === 'csv') {
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const head = (scope === 'final' ? ['Final crate', 'Position'] : []).concat(['Crate', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star']), scope === 'final' ? [] : ['Final crates']);
-    const row = (cn, t) => [cn, t.t, t.f, fmt(t.d)].concat(LS.flatMap(l => { const m = mk(l.id, t.id); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.l === 2 ? 'full' : m.l === 1 ? 'auditioned' : 'unheard', m.s ? 'yes' : '']; }));
+    const head = (scope === 'final' ? ['Final crate', 'Position'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
+    const row = (cn, t) => [cn, t.a || '', t.t, t.f, fmt(t.d)].concat(LS.flatMap(l => { const m = mk(l.id, t.id); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.l === 2 ? 'full' : m.l === 1 ? 'auditioned' : 'unheard', m.s ? 'yes' : '']; }), [ytOf(t) ? 'https://youtu.be/' + ytOf(t) : '']);
     const rows = [head];
     if (scope === 'final') for (const s of sl) setItems(s).forEach((i, n) => { const e = TI.get(i.tid); rows.push([s.name, n + 1].concat(row(S.data.crates[e.c]?.name, e.t))); });
     else for (const c of cl) for (const t of c.tracks) rows.push(row(c.name, t).concat([setsOf(t.id).map(s => s.name).join('; ')]));
@@ -588,7 +723,7 @@ function exportText(scope, fmtk) {
     if (!sl.length) o.push(`None yet.`, ``);
     for (const s of sl) { const items = setItems(s), dur = items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0);
       o.push(`### ${s.name} (${items.length} track${items.length === 1 ? '' : 's'}${dur ? ', ' + fmtLong(dur) : ''})`, ``);
-      items.forEach((i, n) => { const e = TI.get(i.tid), who = LS.filter(l => mk(l.id, i.tid).s).map(l => l.name).join(', '); o.push(`${n + 1}. ${e.t.t} (from ${S.data.crates[e.c]?.name}${e.t.d ? ', ' + fmt(e.t.d) : ''})${who ? ', starred by ' + who : ''}`); });
+      items.forEach((i, n) => { const e = TI.get(i.tid), who = LS.filter(l => mk(l.id, i.tid).s).map(l => l.name).join(', '); o.push(`${n + 1}. ${tname(e.t)} (from ${S.data.crates[e.c]?.name}${e.t.d ? ', ' + fmt(e.t.d) : ''})${who ? ', starred by ' + who : ''}`); });
       o.push(``); }
   }
   if (scope !== 'final') {
@@ -600,7 +735,7 @@ function exportText(scope, fmtk) {
       for (const l of LS) { const n = cmark(l.id, c.id).note; if (n && n.trim()) o.push(`Notes from ${l.name}:`, ``, ...n.trim().split('\n').map(x => '> ' + x), ``); }
       const p = s => String(s ?? '').replace(/\|/g, '\\|');
       o.push(`| # | Track | Length | ${LS.map(l => p(l.name)).join(' | ')}${LS.length ? ' | ' : ''}Final crates |`, `|---|---|---|${LS.map(() => '---|').join('')}---|`);
-      c.tracks.forEach((t, i) => o.push(`| ${i + 1} | ${p(t.t)} | ${fmt(t.d)} | ${LS.map(l => cell(l, t.id)).join(' | ')}${LS.length ? ' | ' : ''}${p(setsOf(t.id).map(s => s.name).join(', '))} |`));
+      c.tracks.forEach((t, i) => o.push(`| ${i + 1} | ${p(tname(t))} | ${fmt(t.d)} | ${LS.map(l => cell(l, t.id)).join(' | ')}${LS.length ? ' | ' : ''}${p(setsOf(t.id).map(s => s.name).join(', '))} |`));
       o.push(``);
     }
   }
@@ -620,21 +755,27 @@ function saveExport() {
 /* ---------- dialogs ---------- */
 function openWho() {
   reindex();
-  $('#who-list').innerHTML = LS.map(l => `<button class="mi" data-act="be" data-l="${esc(l.id)}"><span>${esc(l.name)}</span>${l.id === S.me ? '<span class="sm mut">listening now</span>' : ''}</button>`).join('');
-  openDlg('d-who'); if (!LS.length) $('#who-name').focus();
+  $('#who-list').innerHTML = LS.slice().sort((a, b) => a.at - b.at || natcmp(a.id, b.id)).map(l => `<button class="mi big" data-act="be" data-l="${esc(l.id)}"><span>${esc(l.name)}</span>${l.id === S.me ? '<span class="sm">listening now</span>' : ''}</button>`).join('');
+  openDlg('d-who');
 }
-function becomeListener(lid) { S.me = lid; ls.set('ca:me', lid); closeDlg('d-who'); render(); }
+function becomeListener(lid) {
+  const w = WHO.findIndex(x => x[0] === lid);
+  if (w >= 0 && !S.data.listeners[lid]) commit('listeners/' + lid, 'set', {name: WHO[w][1], at: w});
+  S.me = lid; ls.set('ca:me', lid); closeDlg('d-who'); render();
+}
 function openMenu() {
-  const inCrate = S.tab === 'crates' && S.data.crates[S.crateId];
-  $('#menu-body').innerHTML = `<button class="mi" data-act="load">Load music</button><button class="mi" data-act="export">Export</button>
-    <button class="mi" data-act="sync"><span>Share &amp; sync</span><span class="sm mut">${esc(syncState()[1])}</span></button>
+  const inCrate = S.tab === 'crates' && S.data.crates[S.crateId], cur = P.id && TI.get(P.id), sysDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  $('#menu-body').innerHTML = `<button class="mi" data-act="load">Load music or a track list</button><button class="mi" data-act="export">Export</button>
+    <button class="mi" data-act="sync"><span>Share &amp; sync</span><span class="sm">${esc(syncState()[1])}</span></button>
+    ${cur ? `<button class="mi" data-act="yt-link"><span>YouTube link for this track</span><span class="sm">${ytOf(cur.t) ? 'set' : 'none'}</span></button>` : ''}
     <div class="mi"><span>Quick listen length</span><span class="seg" role="group" aria-label="Quick listen length">${[15, 30, 60].map(n => `<button data-act="audlen" data-n="${n}" aria-pressed="${S.audLen === n}">${n}s</button>`).join('')}</span></div>
+    <div class="mi"><span>Appearance<br><span class="sm">System is ${sysDark ? 'dark' : 'light'} now</span></span><span class="seg" role="group" aria-label="Appearance">${[['', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-act="theme" data-th="${v}" aria-pressed="${theme === v}">${l}</button>`).join('')}</span></div>
     <label class="mi"><span>Play the next track automatically</span><input type="checkbox" id="auto"${S.auto ? ' checked' : ''}></label>
     ${inCrate ? `<button class="mi warn" data-act="rm-crate">Remove this crate</button>` : ''}`;
   openDlg('d-menu');
 }
 function drawAddTo() {
-  const e = TI.get(P.id); if (!e) return; $('#at-track').textContent = e.t.t;
+  const e = TI.get(P.id); if (!e) return; $('#at-track').textContent = tname(e.t);
   $('#at-list').innerHTML = setList().map(s => `<label class="mi"><span>${esc(s.name)}</span><input type="checkbox" data-set="${esc(s.id)}" id="at-${esc(s.id)}"${s.items[P.id] ? ' checked' : ''}></label>`).join('');
 }
 
@@ -690,8 +831,8 @@ function openSync() {
 /* ---------- events ---------- */
 function playUnheard() {
   const c = S.data.crates[S.crateId]; if (!c) return;
-  const un = (c.tracks || []).filter(t => !mk(S.me, t.id).l), q = un.map(t => t.id).filter(id => Files.has(id));
-  if (q.length) select(q[0], q, true); else toast(un.length ? 'Load music to listen on this device.' : 'You have heard everything in this crate.', un.length ? 'warn' : '');
+  const un = (c.tracks || []).filter(t => !mk(S.me, t.id).l), q = un.map(t => t.id).filter(playable);
+  if (q.length) select(q[0], q, true); else toast(un.length ? 'Nothing unheard here has a file or a link yet.' : 'You have heard everything in this crate.', un.length ? 'warn' : '');
 }
 const ACT = {
   pick: (el, t) => { if (t === P.id && P.mode) toggle(); else select(t, listIds(el)); },
@@ -707,7 +848,16 @@ const ACT = {
   who: openWho, be: el => becomeListener(el.dataset.l), menu: openMenu,
   load: () => { closeDlg('d-menu'); openDlg('d-load'); },
   'pick-folder': () => { if ('webkitdirectory' in HTMLInputElement.prototype) $('#pick-folder').click(); else toast('This browser can’t open a whole folder. Use Choose files.', 'warn'); },
-  'pick-files': () => $('#pick-files').click(),
+  'pick-files': () => $('#pick-files').click(), 'pick-list': () => $('#pick-list').click(),
+  theme: el => { setTheme(el.dataset.th); openMenu(); },
+  'yt-link': async () => {
+    closeDlg('d-menu'); const tid = P.id, e = TI.get(tid); if (!e) return; const cur = ytOf(e.t);
+    const v = await askText('YouTube link', cur ? 'https://youtu.be/' + cur : '', 'Save', true); if (v === null) return;
+    const y = ytId(v), c = S.data.crates[e.c]; if (v && !y) { toast('That doesn’t look like a YouTube link.', 'warn'); return; }
+    if (!c || y === cur) return;
+    commit('crates/' + e.c, 'set', {...c, tracks: c.tracks.map(t => { if (t.id !== tid) return t; const n = {...t}; if (y) n.y = y; else delete n.y; return n; })});
+    if (P.id === tid && !Files.has(tid)) { reindex(); select(tid); }
+  },
   export: () => { closeDlg('d-menu'); openExport(); },
   'ex-copy': () => copyText(exportNow(), 'Copied.'), 'ex-save': saveExport,
   sync: () => { closeDlg('d-menu'); openSync(); },
@@ -731,12 +881,12 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'auto') { S.auto = t.checked; ls.set('ca:auto', S.auto ? '1' : '0'); }
   else if (t.closest('#at-list') && t.dataset.set) { if (t.checked) addToSet(t.dataset.set, P.id); else removeFromSet(t.dataset.set, P.id); }
+  else if (t.id === 'pick-list') { const f = t.files[0]; if (f) f.text().then(importList, () => toast('That file couldn’t be read.', 'warn')); t.value = ''; }
   else if (t.id === 'pick-folder' || t.id === 'pick-files') { ingest([...t.files].map(f => ({file: f, rel: f.webkitRelativePath || f.name})), $('#loose-name').value.trim()); t.value = ''; }
 });
 document.addEventListener('input', e => { if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); } });
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); });
-$('#who-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#who-name').value.trim(); if (!n) return; const lid = rid('l'); commit('listeners/' + lid, 'set', {name: n.slice(0, 30), at: Date.now()}); $('#who-name').value = ''; if (S.mode === 'shared') SharedBackend.sub('marks/' + lid + '/crates', map => { S.data.marks[lid] = map; }); becomeListener(lid); });
-$('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
+$('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v && !txEmpty) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
 $('#at-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#at-name').value.trim(); if (!n || !needMe()) return; addToSet(createSet(n), P.id); $('#at-name').value = ''; drawAddTo(); });
 if (!('closedBy' in HTMLDialogElement.prototype)) {   // tap outside to close, where the browser doesn't do it itself
@@ -752,12 +902,12 @@ document.addEventListener('keydown', e => {
   else if (k === 'k') keepListening(); else if (k === 'n') advance(false); else if (k === 'p') back();
   else if (k === 'u') vote(P.id, 1); else if (k === 'd') vote(P.id, -1); else if (k === 's') star(P.id);
   else if (!P.mode) return;
-  else if (k === 'arrowleft') au.currentTime = Math.max(0, au.currentTime - 10); else if (k === 'arrowright') { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); if (P.mode === 'audition' && au.currentTime > P.end) keepListening(); }
+  else if (k === 'arrowleft') E.seek(Math.max(0, E.time() - 10)); else if (k === 'arrowright') { const t = Math.min(E.dur(), E.time() + 10); E.seek(t); if (P.mode === 'audition' && t > P.end) keepListening(); }
 });
 const fileDrag = e => [...(e.dataTransfer?.types || [])].includes('Files');
 document.addEventListener('dragover', e => { if (fileDrag(e)) { e.preventDefault(); $('#dropveil').hidden = false; } });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#dropveil').hidden = true; });
-document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
+document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; const list = [...e.dataTransfer.files].find(f => /\.csv$/i.test(f.name)); if (list) return importList(await list.text()); ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
 function route() {
   const h = location.hash; saveNote();
   if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) S.filter = 'all'; S.tab = 'crates'; S.crateId = id; }
@@ -795,6 +945,7 @@ function startLocal() {
   try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}}; } catch {}
   afterData();
 }
+applyTheme();
 start();
 </script>
 </body>
