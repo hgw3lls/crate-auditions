@@ -127,7 +127,7 @@ textarea:focus,input[type="text"]:focus,input[type="password"]:focus,input[type=
 .pt{flex:1;min-width:0}
 #p-title{display:block;font-weight:900;text-transform:uppercase;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #p-sub{font:12px/1.4 var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-#p-keep{font-weight:800;font-size:13px;text-transform:uppercase;text-decoration:underline;padding:10px 0;white-space:nowrap}
+#p-mode{flex:none}
 .p2{display:flex;align-items:stretch;border-top:2px solid var(--fg)}
 .p2 .sp{flex:1 1 0}
 .pb{flex:1 1 44px;min-width:38px;max-width:60px;height:52px;display:grid;place-items:center;border-right:2px solid var(--fg)}
@@ -180,7 +180,7 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 <footer id="player" hidden><div class="in">
   <div id="yt" class="off" hidden><div id="yt-p"></div></div>
   <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in track">
-  <div class="p1"><div class="pt"><span id="p-title"></span><span id="p-sub"></span></div><button id="p-keep" data-act="keep">Keep listening</button><a id="p-find" target="_blank" rel="noopener" hidden>Find on YouTube ↗</a></div>
+  <div class="p1"><div class="pt"><span id="p-title"></span><span id="p-sub"></span></div><span class="seg" id="p-mode" role="group" aria-label="How tracks play"></span><a id="p-find" target="_blank" rel="noopener" hidden>Find on YouTube ↗</a></div>
   <div class="p2" id="p-ctl"></div>
 </div></footer>
 <audio id="au" preload="auto"></audio>
@@ -552,6 +552,7 @@ function drawStarred() {
   const vis = []; for (const c of crateList()) for (const t of c.tracks) vis.push(t);
   const likes = (lid, tid) => { const m = mk(lid, tid); return m.v === 1 || !!m.s; };   // a like is an upvote or a star
   const views = [{key: '@both', name: 'Both like', list: vis.filter(t => WHO.every(([id]) => likes(id, t.id))), empty: 'Nothing you both like yet. Upvote or star tracks, and the ones you agree on collect here.'},
+    ...(S.me ? [{key: '@mine', name: 'My likes', list: vis.filter(t => likes(S.me, t.id)), empty: 'You haven’t upvoted or starred anything yet.'}] : []),
     ...WHO.filter(([id]) => id !== S.me).map(([id, name]) => ({key: '@l:' + id, name: name + ' likes', list: vis.filter(t => likes(id, t.id)), empty: `${name} hasn’t upvoted or starred anything yet.`})),
     {key: '@star', name: 'Starred', list: vis.filter(t => LS.some(l => mk(l.id, t.id).s)), empty: 'Nothing starred yet. Star tracks while you listen and they collect here.'}];
   const view = cur ? null : views.find(v => v.key === key) || views[0];   // e.g. after switching listener, "T likes" falls back to Both like
@@ -720,13 +721,22 @@ function prevTap() {   // one tap: back to the start of this track; again within
 }
 function back() { for (let i = P.qi - 1; i >= 0; i--) if (VIS.has(P.queue[i])) return select(P.queue[i]); if (P.mode) E.seek(P.mode === 'audition' ? P.start : 0); }
 function stopPlayer() { au.pause(); if (au.getAttribute('src')) { au.removeAttribute('src'); au.load(); } ytStop(); if (P.url) { URL.revokeObjectURL(P.url); P.url = null; } P.id = null; P.mode = null; P.src = null; P.queue = []; }
+function setPlayMode(m) {   // Quick or Full for every track from now on, the one playing included
+  S.playMode = m; ls.set('ca:mode', m);
+  if (P.id && P.mode && P.mode !== m) {
+    if (m === 'full') keepListening();
+    else { const t = E.time(), d = E.dur(); P.mode = 'audition'; P.armed = true; P.start = t; P.end = d ? Math.min(d, t + S.audLen) : t + S.audLen; tick(); }   // a quick listen from here on
+  }
+  render();
+}
 function keepListening() { if (!P.id || P.mode !== 'audition') return; P.mode = 'full'; E.vol(1); E.play(); tick(); render(); }
 function toggle() { if (!P.id) return; if (!P.mode) { if (playable(P.id)) select(P.id); else toast('No file or link for this track yet.', 'warn'); return; } if (E.paused()) E.play(); else E.pause(); }
 function drawPlayer() {
   const el = $('#player'), e = P.id && TI.get(P.id);
   el.hidden = !e; if (!e) return;
   const m = mk(S.me, P.id), idle = E.paused() || !P.mode, find = $('#p-find');
-  $('#p-title').textContent = e.t.t; $('#p-keep').hidden = P.mode !== 'audition'; $('#seek').disabled = !P.mode; $('#yt').hidden = P.src !== 'yt'; $('#yt').classList.toggle('off', !ytShow);
+  $('#p-title').textContent = e.t.t; $('#p-mode').hidden = !P.mode;
+  setHTML($('#p-mode'), `<button data-act="pmode" data-m="audition" data-fk="pp-a" aria-pressed="${P.mode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pp-f" aria-pressed="${P.mode === 'full'}">Full</button>`); $('#seek').disabled = !P.mode; $('#yt').hidden = P.src !== 'yt'; $('#yt').classList.toggle('off', !ytShow);
   find.hidden = !!P.mode; if (!P.mode) find.href = searchUrl(e.t);
   const ctl = $('#p-ctl'); ctl.dataset.t = P.id;
   setHTML(ctl, `<button class="pb" data-act="prev" data-fk="p-b" aria-label="Back to the start. Twice for the previous track.">${IC.prev}</button>
@@ -1012,7 +1022,7 @@ const ACT = {
   addto: () => { if (!needMe()) return; drawAddTo(); openDlg('d-addto'); },
   'aud-unheard': playUnheard,
   shuffle: el => shuffle(el.dataset.c || null),
-  pmode: el => { S.playMode = el.dataset.m; ls.set('ca:mode', S.playMode); render(); },
+  pmode: el => setPlayMode(el.dataset.m),
   filter: el => { S.filter = el.dataset.f; render(); },
   gfilter: el => { S.gf = el.dataset.f; render(); },
   sfilter: el => { S.setId = el.dataset.s || null; render(); },
