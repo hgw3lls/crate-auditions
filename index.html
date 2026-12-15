@@ -457,7 +457,8 @@ function ensure(key, html) { if (main.dataset.k === key) return false; main.data
 function draw() {
   reindex();
   const c = S.tab === 'crates' && S.crateId ? crateList().find(x => x.id === S.crateId) : null;
-  setHTML($('#lead'), c || S.tab === 'admin' ? `<a class="back" href="#crates">‹ Crates</a>` :`<a href="#crates"${S.tab === 'crates' ? ' aria-current="page"' : ''}>Crates</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Likes</a>`);
+  const deep = c || S.tab === 'admin';   // inside a crate or Manage crates, Crates is the way back; Likes is always one tap away
+  setHTML($('#lead'), `<a href="#crates"${deep ? ' class="back"' : S.tab === 'crates' ? ' aria-current="page"' : ''}>${deep ? '‹ Crates' : 'Crates'}</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Likes</a>`);
   const me = LS.find(l => l.id === S.me);
   setHTML($('#who'), `<span>${me ? esc([...me.name][0].toUpperCase()) : 'Who?'}</span>`);
   $('#who').classList.toggle('wide', !me);
@@ -554,7 +555,7 @@ function drawStarred() {
   const views = [{key: '@both', name: 'Both like', list: vis.filter(t => WHO.every(([id]) => likes(id, t.id))), empty: 'Nothing you both like yet. Upvote or star tracks, and the ones you agree on collect here.'},
     ...(S.me ? [{key: '@mine', name: 'My likes', list: vis.filter(t => likes(S.me, t.id)), empty: 'You haven’t upvoted or starred anything yet.'}] : []),
     ...WHO.filter(([id]) => id !== S.me).map(([id, name]) => ({key: '@l:' + id, name: name + ' likes', list: vis.filter(t => likes(id, t.id)), empty: `${name} hasn’t upvoted or starred anything yet.`})),
-    {key: '@star', name: 'Starred', list: vis.filter(t => LS.some(l => mk(l.id, t.id).s)), empty: 'Nothing starred yet. Star tracks while you listen and they collect here.'}];
+  ];   // starred tracks are a quick filter on the Crates page
   const view = cur ? null : views.find(v => v.key === key) || views[0];   // e.g. after switching listener, "T likes" falls back to Both like
   if (view) key = S.setId = view.key;
   setHTML($('#s-chips'), views.map(v => `<button class="chip" data-act="sfilter" data-s="${v.key}" data-fk="sc${v.key}" aria-pressed="${key === v.key}">${esc(v.name)} ${v.list.length}</button>`).join('') +
