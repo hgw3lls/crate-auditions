@@ -41,7 +41,8 @@ p{margin:0}
 
 #top{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:stretch;border-bottom:3px solid var(--fg);padding-top:env(safe-area-inset-top);min-height:52px}
 #lead{flex:1;display:flex;min-width:0}
-#lead a{flex:1;display:flex;align-items:center;padding:0 16px;text-decoration:none;font-weight:800;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap}
+#lead a{flex:1;display:flex;align-items:center;padding:0 16px;text-decoration:none;font-weight:800;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:359px){#lead a{padding:0 10px} #who.wide{padding:0 8px}}
 #lead a+a{border-left:2px solid var(--fg)}
 #lead a[aria-current]{background:var(--fg);color:var(--bg)}
 .icb{width:50px;min-height:52px;display:grid;place-items:center;flex:none;border-left:2px solid var(--fg)}
@@ -93,9 +94,9 @@ h1{font-size:clamp(34px,11vw,56px);line-height:.92;margin:0;font-weight:900;text
 .chip[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
 .notes{padding:20px 16px;display:grid;gap:8px;border-top:3px solid var(--fg);margin-top:-1px}
 .notes label,legend,.field label{font:700 12px var(--mono);text-transform:uppercase}
-.jump{position:sticky;top:calc(55px + env(safe-area-inset-top));z-index:4;background:var(--bg)}
+.jump{position:sticky;top:var(--toph,55px);z-index:4;background:var(--bg)}
 .jump .chip{min-height:44px}
-.sec{scroll-margin-top:calc(104px + env(safe-area-inset-top))}
+.sec{scroll-margin-top:calc(var(--toph,55px) + 50px)}
 .srch{padding:12px 16px;border-bottom:3px solid var(--fg)}
 input[type="search"]{-webkit-appearance:none;appearance:none;border-radius:0}
 textarea,input[type="text"],input[type="password"],input[type="search"]{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg);padding:11px 12px;font-size:16px;line-height:1.45}
@@ -128,7 +129,7 @@ textarea:focus,input[type="text"]:focus,input[type="password"]:focus,input[type=
 #p-keep{font-weight:800;font-size:13px;text-transform:uppercase;text-decoration:underline;padding:10px 0;white-space:nowrap}
 .p2{display:flex;align-items:stretch;border-top:2px solid var(--fg)}
 .p2 .sp{flex:1 1 0}
-.pb{flex:1 1 0;min-width:40px;max-width:60px;height:52px;display:grid;place-items:center;border-right:2px solid var(--fg)}
+.pb{flex:1 1 44px;min-width:38px;max-width:60px;height:52px;display:grid;place-items:center;border-right:2px solid var(--fg)}
 .p2 .sp~.pb{border-right:0;border-left:2px solid var(--fg)}
 .pb[aria-pressed="true"],.pb.play{background:var(--fg);color:var(--bg)}
 
@@ -254,7 +255,7 @@ const IC = {
   up: svg('<path d="M8 2.5l6.2 10.5H1.8z"/>'), down: svg('<path d="M8 13.5L1.8 3h12.4z"/>'),
   star: svg('<path d="M8 1.2l2.1 4.4 4.8.6-3.5 3.3.9 4.8L8 12l-4.3 2.3.9-4.8L1.1 6.2l4.8-.6z"/>'),
   play: svg('<path d="M4.5 2.5v11l9-5.5z"/>'), pause: svg('<path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z"/>'),
-  next: svg('<path d="M3 2.5v11L10.5 8zM11 2.5h2.2v11H11z"/>'),
+  next: svg('<path d="M3 2.5v11L10.5 8zM11 2.5h2.2v11H11z"/>'), prev: svg('<path d="M13 2.5v11L5.5 8zM2.8 2.5H5v11H2.8z"/>'),
   plus: svg('<path d="M7.1 2h1.8v5.1H14v1.8H8.9V14H7.1V8.9H2V7.1h5.1z"/>'),
 };
 function toast(msg, kind) { const t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg; $('#toasts').append(t); setTimeout(() => t.remove(), kind ? 6500 : 3200); }
@@ -294,12 +295,33 @@ const LocalBackend = { t: 0, write() { clearTimeout(this.t); this.t = setTimeout
 let db = null, slowTimer = 0;
 const Q = new Map(), ready = new Set(), subbed = new Set();
 const collOf = path => path.slice(0, path.lastIndexOf('/') + 1);
+let OUT = null;   // changes not yet confirmed by the database, kept on this phone so a closed tab or lost signal doesn't lose them
+const outKey = () => 'ca:outbox:' + (CONN?.r || '');
+function outLoad() { if (OUT === null) { try { OUT = JSON.parse(ls.get(outKey()) || '{}') || {}; } catch { OUT = {}; } } return OUT; }
+function outSave() {
+  const o = {...outLoad()};
+  for (const [path, q] of Q) { let w = null;
+    for (const x of [q.fly, q.kind ? {kind: q.kind, patch: q.patch} : null]) { if (!x) continue;
+      w = x.kind === 'patch' ? (!w || w.kind === 'patch' ? {kind: 'patch', patch: merge(w?.patch || {}, x.patch)} : {kind: 'set'}) : {kind: x.kind}; }
+    if (!w) continue;
+    if (w.kind === 'set') { const v = locGet(path); w = v === undefined ? {kind: 'delete'} : path.startsWith('crates/') ? null : {kind: 'set', v}; }   // a whole crate is never replayed: it could undo newer changes
+    if (w) o[path] = w;
+  }
+  if (Object.keys(o).length) ls.set(outKey(), JSON.stringify(o)); else ls.del(outKey());
+}
+function outReplay(prefix) {   // once a collection has loaded from the server, send what an earlier visit left unsent
+  const o = outLoad(); let n = 0;
+  for (const path of Object.keys(o)) { if (collOf(path) !== prefix) continue; const w = o[path]; delete o[path];
+    if (Q.get(path)?.kind || Q.get(path)?.busy) continue; n++;
+    if (w.kind === 'patch') commit(path, 'patch', w.patch); else if (w.kind === 'set' && w.v) commit(path, 'set', w.v); else if (w.kind === 'delete') commit(path, 'delete'); }
+  if (n) outSave();
+}
 const SharedBackend = {
   write(path, kind, payload) {
     const q = Q.get(path) || {busy: false, kind: null, patch: null, fly: null, tries: 0}; Q.set(path, q);
     if (kind === 'patch') { if (q.kind === 'set' || q.kind === 'delete') q.kind = 'set'; else { q.kind = 'patch'; q.patch = merge(q.patch || {}, payload); } }
     else { q.kind = kind; q.patch = null; }
-    this.flush(path);
+    this.flush(path); outSave();
   },
   flush(path) {   // one write at a time per document, and none before the first confirmed read of its collection
     const q = Q.get(path); if (!q || q.busy || !q.kind || S.readonly || !ready.has(collOf(path))) { drawSync(); return; }
@@ -316,7 +338,7 @@ const SharedBackend = {
       else if (code === 'invalid-argument') toast('That change could not be saved to the shared database.', 'warn');
       else if (q.tries < 2) { q.tries++; if (kind === 'patch') { q.patch = merge(patch, q.patch || {}); q.kind = q.kind || 'patch'; } else q.kind = q.kind || kind; return new Promise(r => setTimeout(r, 900 + Math.random() * 1500)); }
       else { S.slow = true; toast('Could not save a change. Check your connection.', 'warn'); render(); }
-    }).finally(() => { q.busy = false; q.fly = null; if (q.kind) this.flush(path); else drawSync(); });
+    }).finally(() => { q.busy = false; q.fly = null; if (q.kind) this.flush(path); else drawSync(); outSave(); });
   },
   sub(coll, apply) {
     if (subbed.has(coll)) return; subbed.add(coll);
@@ -327,7 +349,7 @@ const SharedBackend = {
         for (const w of [q.fly, q.kind ? {kind: q.kind, patch: q.patch} : null]) { if (!w) continue;
           if (w.kind === 'delete') delete map[id]; else if (w.kind === 'set') { const v = locGet(path); if (v !== undefined) map[id] = v; } else map[id] = merge(map[id], w.patch); } }
       apply(map);
-      if (!snap.metadata.fromCache && !ready.has(prefix)) { ready.add(prefix); for (const path of Q.keys()) if (collOf(path) === prefix) this.flush(path); }
+      if (!snap.metadata.fromCache && !ready.has(prefix)) { ready.add(prefix); outReplay(prefix); for (const path of Q.keys()) if (collOf(path) === prefix) this.flush(path); }
       afterData();
     }, e => { if (e && e.code === 'permission-denied') { S.refused = true; S.readonly = true; } else S.slow = true; render(); });
   },
@@ -357,14 +379,22 @@ function afterData() {
 }
 
 /* ---------- derived ---------- */
+const EFF = new WeakMap();
+function effTracks(c) {   // the track list with the crate's own maps applied: xs (switched off), lens (lengths), ys (link edits). Each is merged in on its own, so phones never overwrite each other's changes
+  let r = EFF.get(c); if (r) return r;
+  const xs = c.xs || {}, lens = c.lens || {}, ys = c.ys || {};
+  r = (c.tracks || []).map(t => { const x = xs[t.id], d = lens[t.id], y = ys[t.id]; if (x == null && !d && y == null) return t;
+    const n = {...t}; if (x != null) { if (x) n.x = 1; else delete n.x; } if (d && !n.d) n.d = d; if (y != null) { if (y) n.y = y; else delete n.y; } return n; });
+  EFF.set(c, r); return r;
+}
 function reindex() {
   TI = new Map(); VIS = new Set(); const cr = S.data.crates;
   HASY = false;
-  for (const c in cr) for (const t of (cr[c].tracks || [])) { TI.set(t.id, {c, t}); if (cr[c].off || t.x) continue; VIS.add(t.id); if (t.y) HASY = true; }
+  for (const c in cr) for (const t of effTracks(cr[c])) { TI.set(t.id, {c, t}); if (cr[c].off || t.x) continue; VIS.add(t.id); if (t.y) HASY = true; }
   LS = Object.entries({...Object.fromEntries(WHO.map(([id, name], i) => [id, {name, at: i}])), ...S.data.listeners}).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.at - b.at || natcmp(a.id, b.id));
   let k = 0; for (const l of LS) l.color = l.id === S.me ? 'currentColor' : `var(--l${k++ % 4})`;
 }
-const allCrates = () => Object.entries(S.data.crates).map(([id, c]) => ({id, name: String(c.name || 'Crate'), key: String(c.src || c.name || ''), off: !!c.off, tracks: c.tracks || []})).sort((a, b) => natcmp(a.key, b.key));   // src: the crate's name in the list it came from, kept when renamed
+const allCrates = () => Object.entries(S.data.crates).map(([id, c]) => ({id, name: String(c.name || 'Crate'), key: String(c.src || c.name || ''), off: !!c.off, tracks: effTracks(c)})).sort((a, b) => natcmp(a.key, b.key));   // src: the crate's name in the list it came from, kept when renamed
 const crateList = () => allCrates().filter(c => !c.off).map(c => ({...c, tracks: c.tracks.filter(t => !t.x)}));   // what listeners see: switched-off crates and tracks are left out
 const mk = (lid, tid) => { const e = TI.get(tid); return (e && lid && S.data.marks[lid]?.[e.c]?.m?.[tid]) || NOMARK; };
 const cmark = (lid, cid) => (lid && S.data.marks[lid]?.[cid]) || NOMARK;
@@ -531,10 +561,9 @@ async function admUnlock(pw) {
 }
 function admCrate(cid, on) { const c = S.data.crates[cid]; if (c && !c.off !== on) commit('crates/' + cid, 'patch', {off: !on}); }
 function admTracks(cid, on, only) {   // only: a track id, or every track in the crate when left out
-  const c = S.data.crates[cid]; if (!c) return;
-  let changed = false;
-  const tracks = (c.tracks || []).map(t => { if ((only && t.id !== only) || !t.x === on) return t; changed = true; const n = {...t}; if (on) delete n.x; else n.x = 1; return n; });
-  if (changed) commit('crates/' + cid, 'set', {...c, tracks});
+  const c = S.data.crates[cid]; if (!c) return; const xs = {};
+  for (const t of effTracks(c)) if ((!only || t.id === only) && !t.x !== on) xs[t.id] = on ? 0 : 1;
+  if (Object.keys(xs).length) commit('crates/' + cid, 'patch', {xs});
 }
 function drawAdmin() {
   if (!admOk()) {
@@ -566,6 +595,7 @@ function drawAdmin() {
 /* ---------- player: one bar for the selected track. Plays the local file, or else the track's YouTube video ---------- */
 const au = $('#au');
 const P = {id: null, mode: null, src: null, queue: [], qi: -1, start: 0, end: 0, armed: false, unheardOnly: false, url: null, full90: false};
+let ytFresh = false;   // false from a new video's load until YouTube reports it playing: until then it can still report the last video's time and length
 let ytp = null, ytOk = false, ytWant = '', ytHas = '', ytState = -1, ytBoot = false, ytPoll = 0, ytShow = false, ytIdle = 0, ytErr = false, lastVol = 1;
 const ytOf = t => t && /^[\w-]{11}$/.test(t.y || '') ? t.y : '';
 const playable = tid => Files.has(tid) || !!ytOf(TI.get(tid)?.t);
@@ -584,14 +614,14 @@ function arm(d) {   // a quick listen starts 30% in, where the track has usually
 }
 function ytStop() { clearInterval(ytPoll); ytPoll = 0; if (ytOk) ytp.stopVideo(); }
 function ytPlay(vid) {
-  ytWant = vid; ytState = 3; ytShow = false; ytIdle = 0; ytErr = false; $('#yt').hidden = false;
+  ytWant = vid; ytState = 3; ytFresh = false; ytShow = false; ytIdle = 0; ytErr = false; $('#yt').hidden = false;
   if (!ytPoll) ytPoll = setInterval(() => { tick(); ytWatch(); }, 250);
   if (ytOk) { ytHas = vid; ytp.loadVideoById(vid); return; }
   if (ytBoot) return; ytBoot = true;
   window.onYouTubeIframeAPIReady = () => { ytHas = ytWant;
     ytp = new YT.Player('yt-p', {host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', videoId: ytHas, playerVars: {playsinline: 1, rel: 0, autoplay: 1}, events: {
       onReady: () => { ytOk = true; if (P.src !== 'yt') return ytp.stopVideo(); if (ytWant !== ytHas) { ytHas = ytWant; ytp.loadVideoById(ytHas); } else ytp.playVideo(); },
-      onStateChange: e => { ytState = e.data; if (P.src !== 'yt') return;
+      onStateChange: e => { ytState = e.data; if (e.data === 1 && ytp.getVideoData?.().video_id === ytHas) ytFresh = true; if (P.src !== 'yt') return;
         if (e.data === 1 || e.data === 3) { ytIdle = 0; ytShow = false; } else if (e.data === -1 || e.data === 5) ytIdle = ytIdle || Date.now();
         if (e.data === 1 && !P.armed) { const d = E.dur(); if (d) { arm(d); if (P.start > 0.5) ytp.seekTo(P.start, true); } }
         if (e.data === 0) { bumpHeard(P.id, P.mode === 'full' ? 2 : 1); advance(true); }
@@ -629,11 +659,13 @@ au.addEventListener('loadedmetadata', () => {
 const lenSaved = new Set();
 function saveLen(tid, d) {   // keeps a YouTube track's length the first time it plays, for crate and final crate totals
   const e = TI.get(tid); if (!e || e.t.d || lenSaved.has(tid) || !(d >= 45) || d > 7200) return;   // under 45 s is likely an ad playing first
-  const c = S.data.crates[e.c]; if (!c) return; lenSaved.add(tid);
-  commit('crates/' + e.c, 'set', {...c, tracks: (c.tracks || []).map(t => t.id === tid && !t.d ? {...t, d: Math.round(d)} : t)});
+  if (!S.data.crates[e.c]) return; lenSaved.add(tid);
+  commit('crates/' + e.c, 'patch', {lens: {[tid]: Math.round(d)}});
 }
 function tick() {
-  if (!P.id || !P.mode) return; const t = E.time(), d = E.dur(), need = Math.min(HEARD_S, d ? d * 0.5 : HEARD_S);
+  if (!P.id || !P.mode) return;
+  if (P.src === 'yt' && !(ytFresh && ytHas === ytOf(TI.get(P.id)?.t))) return;   // the old video's numbers must not count for the new track
+  const t = E.time(), d = E.dur(), need = Math.min(HEARD_S, d ? d * 0.5 : HEARD_S);
   if (P.src === 'yt' && d && t > 3) saveLen(P.id, d);
   if (P.mode === 'audition' && P.end) {
     if (t - P.start >= need) bumpHeard(P.id, 1);
@@ -658,6 +690,11 @@ function advance(auto) {
   for (let i = P.qi + 1; i < P.queue.length; i++) { const id = P.queue[i]; if (!VIS.has(id) || (P.unheardOnly && mk(S.me, id).l) || (auto && !playable(id))) continue; select(id); return; }
   rest(); toast('End of the list.');
 }
+function prevTap() {   // one tap: back to the start of this track; again within 3 seconds: the track before
+  if (!P.id) return; const s0 = P.mode === 'audition' ? P.start : 0;
+  if (P.mode && E.time() - s0 > 3) { E.seek(s0); E.play(); drawTime(); return; }
+  back();
+}
 function back() { for (let i = P.qi - 1; i >= 0; i--) if (VIS.has(P.queue[i])) return select(P.queue[i]); if (P.mode) E.seek(P.mode === 'audition' ? P.start : 0); }
 function stopPlayer() { au.pause(); if (au.getAttribute('src')) { au.removeAttribute('src'); au.load(); } ytStop(); if (P.url) { URL.revokeObjectURL(P.url); P.url = null; } P.id = null; P.mode = null; P.src = null; P.queue = []; }
 function keepListening() { if (!P.id || P.mode !== 'audition') return; P.mode = 'full'; E.vol(1); E.play(); tick(); render(); }
@@ -669,7 +706,8 @@ function drawPlayer() {
   $('#p-title').textContent = e.t.t; $('#p-keep').hidden = P.mode !== 'audition'; $('#seek').disabled = !P.mode; $('#yt').hidden = P.src !== 'yt'; $('#yt').classList.toggle('off', !ytShow);
   find.hidden = !!P.mode; if (!P.mode) find.href = searchUrl(e.t);
   const ctl = $('#p-ctl'); ctl.dataset.t = P.id;
-  setHTML(ctl, `<button class="pb play" data-act="toggle" data-fk="p-t" aria-label="${idle ? 'Play' : 'Pause'}">${idle ? IC.play : IC.pause}</button>
+  setHTML(ctl, `<button class="pb" data-act="prev" data-fk="p-b" aria-label="Back to the start. Twice for the previous track.">${IC.prev}</button>
+    <button class="pb play" data-act="toggle" data-fk="p-t" aria-label="${idle ? 'Play' : 'Pause'}">${idle ? IC.play : IC.pause}</button>
     <button class="pb" data-act="next" data-fk="p-n" aria-label="Next track">${IC.next}</button>
     <button class="pb" data-act="cycle-heard" data-fk="p-h" aria-label="${heardWord(m.l)}. Change listened status." title="${heardWord(m.l)}"><i class="h h${m.l || 0}"></i></button>
     <span class="sp"></span>
@@ -683,6 +721,7 @@ let seeking = false;
 $('#seek').addEventListener('input', () => { seeking = true; });
 $('#seek').addEventListener('change', e => { seeking = false; const d = E.dur(); if (P.mode && d) { const t = e.target.value / 1000 * d; E.seek(t); if (P.mode === 'audition' && (t < P.start || t > P.end)) keepListening(); } });
 new ResizeObserver(() => document.documentElement.style.setProperty('--pb', $('#player').offsetHeight + 'px')).observe($('#player'));
+new ResizeObserver(() => document.documentElement.style.setProperty('--toph', $('#top').offsetHeight + 'px')).observe($('#top'));
 
 /* ---------- loading music ---------- */
 const AUDIO_RE = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|aif|aiff)$/i;
@@ -928,7 +967,7 @@ function playUnheard() {
 }
 const ACT = {
   pick: (el, t) => { if (t === P.id && P.mode) toggle(); else select(t, listIds(el)); },
-  toggle, next: () => advance(false), keep: keepListening,
+  toggle, prev: prevTap, next: () => advance(false), keep: keepListening,
   up: () => vote(P.id, 1), down: () => vote(P.id, -1), star: () => star(P.id),
   'cycle-heard': () => { const l = ((mk(S.me, P.id).l || 0) + 1) % 3; if (S.me) P.noBump = !l; setMark(P.id, {l}); },
   addto: () => { if (!needMe()) return; drawAddTo(); openDlg('d-addto'); },
@@ -947,7 +986,7 @@ const ACT = {
     const v = await askText('YouTube link', cur ? 'https://youtu.be/' + cur : '', 'Save', true); if (v === null) return;
     const y = ytId(v), c = S.data.crates[e.c]; if (v && !y) { toast('That doesn’t look like a YouTube link.', 'warn'); return; }
     if (!c || y === cur) return;
-    commit('crates/' + e.c, 'set', {...c, tracks: c.tracks.map(t => { if (t.id !== tid) return t; const n = {...t}; if (y) n.y = y; else delete n.y; return n; })});
+    commit('crates/' + e.c, 'patch', {ys: {[tid]: y || ''}});
     if (P.id === tid && !Files.has(tid)) { reindex(); select(tid); }
   },
   export: () => { closeDlg('d-menu'); openExport(); },
@@ -1004,7 +1043,7 @@ document.addEventListener('keydown', e => {
   if (k === ' ') { if (!P.id || e.target.closest('button,a')) return; e.preventDefault(); toggle(); }
   else if (k === 'a') playUnheard();
   else if (!P.id) return;
-  else if (k === 'k') keepListening(); else if (k === 'n') advance(false); else if (k === 'p') back();
+  else if (k === 'k') keepListening(); else if (k === 'n') advance(false); else if (k === 'p') prevTap();
   else if (k === 'u') vote(P.id, 1); else if (k === 'd') vote(P.id, -1); else if (k === 's') star(P.id);
   else if (!P.mode) return;
   else if (k === 'arrowleft') E.seek(Math.max(0, E.time() - 10)); else if (k === 'arrowright') { const t = Math.min(E.dur(), E.time() + 10); E.seek(t); if (P.mode === 'audition' && t > P.end) keepListening(); }
