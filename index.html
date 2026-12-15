@@ -98,6 +98,7 @@ h1{font-size:clamp(34px,11vw,56px);line-height:.92;margin:0;font-weight:900;text
 .jump .chip{min-height:44px}
 .sec{scroll-margin-top:calc(var(--toph,55px) + 50px)}
 .srch{padding:12px 16px;border-bottom:3px solid var(--fg)}
+.mix{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:3px solid var(--fg)} .mix .btn{flex:none}
 input[type="search"]{-webkit-appearance:none;appearance:none;border-radius:0}
 textarea,input[type="text"],input[type="password"],input[type="search"]{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg);padding:11px 12px;font-size:16px;line-height:1.45}
 textarea:focus,input[type="text"]:focus,input[type="password"]:focus,input[type="search"]:focus{outline:3px solid var(--fg);outline-offset:0}
@@ -255,7 +256,7 @@ const IC = {
   up: svg('<path d="M8 2.5l6.2 10.5H1.8z"/>'), down: svg('<path d="M8 13.5L1.8 3h12.4z"/>'),
   star: svg('<path d="M8 1.2l2.1 4.4 4.8.6-3.5 3.3.9 4.8L8 12l-4.3 2.3.9-4.8L1.1 6.2l4.8-.6z"/>'),
   play: svg('<path d="M4.5 2.5v11l9-5.5z"/>'), pause: svg('<path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z"/>'),
-  next: svg('<path d="M3 2.5v11L10.5 8zM11 2.5h2.2v11H11z"/>'), prev: svg('<path d="M13 2.5v11L5.5 8zM2.8 2.5H5v11H2.8z"/>'),
+  next: svg('<path d="M3 2.5v11L10.5 8zM11 2.5h2.2v11H11z"/>'), shuffle: svg('<path d="M1 10.6h2.6l6-6.2H12V2.6L15.2 5 12 7.4V5.8h-1.8l-6 6.2H1zM1 4.4h3.2L6.4 6.6l-1 1-1.8-1.8H1zM8.6 9.4l1-1 .6.6H12V7.4l3.2 2.4L12 12.2v-1.6H9.8z"/>'), prev: svg('<path d="M13 2.5v11L5.5 8zM2.8 2.5H5v11H2.8z"/>'),
   plus: svg('<path d="M7.1 2h1.8v5.1H14v1.8H8.9V14H7.1V8.9H2V7.1h5.1z"/>'),
 };
 function toast(msg, kind) { const t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg; $('#toasts').append(t); setTimeout(() => t.remove(), kind ? 6500 : 3200); }
@@ -489,7 +490,8 @@ function drawCrates() {
       (shown.length ? shown.map(({c, t}) => rowHTML(t, [esc(t.a), esc(c.name), esc(t.g)].filter(Boolean).join(' · '))).join('') : `<li class="empty mut">Nothing matches.</li>`) + `</ul>`);
   }
   if (!cl.length) return setHTML($('#v'), Object.keys(S.data.crates).length ? `<div class="empty"><p>No crates are switched on.</p><a class="btn" href="#admin">Manage crates</a></div>` : `<div class="empty"><p>No crates yet.</p><button class="btn pri" data-act="load">Load music</button></div>`);
-  setHTML($('#v'), `<ul class="list">` + cl.map(c => { const n = c.tracks.length, ms = stats(c, S.me);
+  const unBy = cl.map(c => c.tracks.filter(t => !mk(S.me, t.id).l).length), unAll = unBy.reduce((a, n) => a + n, 0), unC = unBy.filter(Boolean).length;
+  setHTML($('#v'), `<div class="mix"><button class="btn pri" data-act="shuffle" data-fk="mix">${IC.shuffle} Shuffle all</button><span class="sm mut">${unAll ? `${unAll} unheard, mixed from ${unC} crate${unC === 1 ? '' : 's'}` : 'Everything heard. Shuffle plays it all again.'}</span></div><ul class="list">` + cl.map(c => { const n = c.tracks.length, ms = stats(c, S.me);
     const tal = LS.map(l => { const s = stats(c, l.id); return s.up || s.down || s.star ? ` <span style="color:${l.color}">▲${s.up} ▼${s.down} ★${s.star}</span>` : ''; }).join('');
     const both = c.tracks.filter(t => WHO.every(([id]) => { const m = mk(id, t.id); return m.v === 1 || m.s; })).length;
     return `<li><a class="row" href="#crate-${encodeURIComponent(c.id)}"><span class="g"><span class="cn">${esc(c.name)}</span><span class="sm mut">${ms.heard}/${n} heard${both ? ` · <b>${both} both like</b>` : ''}${tal ? ' ·' + tal : ''}</span><span class="bar"><i style="width:${n ? Math.round(ms.heard / n * 100) : 0}%"></i></span></span></a></li>`; }).join('') + `</ul>`);
@@ -504,7 +506,7 @@ function drawCrate(c) {
   $('#c-name').textContent = c.name;
   const can = c.tracks.filter(t => playable(t.id)).length;
   $('#c-sub').textContent = `${ms.heard}/${n} heard${total ? ' · ' + fmtLong(total) : ''}${can < n ? ` · ${can} playable here` : ''}`;
-  setHTML($('#c-acts'), `<button class="btn pri" data-act="aud-unheard" data-fk="au">${IC.play} Unheard</button>
+  setHTML($('#c-acts'), `<button class="btn pri" data-act="aud-unheard" data-fk="au">${IC.play} Unheard</button><button class="btn" data-act="shuffle" data-c="${esc(c.id)}" data-fk="sh">${IC.shuffle} Shuffle</button>
     <span class="seg" role="group" aria-label="How tracks play"><button data-act="pmode" data-m="audition" data-fk="pm-a" aria-pressed="${S.playMode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pm-f" aria-pressed="${S.playMode === 'full'}">Full</button></span>`);
   const fb = (k, label) => `<button data-act="filter" data-f="${k}" data-fk="f-${k}" aria-pressed="${S.filter === k}">${label}</button>`;
   setHTML($('#c-filt'), fb('all', `All ${n}`) + fb('unheard', `Unheard ${n - ms.heard}`) + fb('starred', `Starred ${starred}`));
@@ -638,7 +640,7 @@ function ytWatch() {   // some phones only start a video from a tap on the video
 }
 function listIds(el) { const l = el.closest('[data-list]'); return l ? $$('[data-t]', l).map(e => e.dataset.t) : []; }
 function select(tid, queue, unheardOnly) {
-  if (queue) { P.queue = queue; P.unheardOnly = !!unheardOnly; }
+  if (queue) { P.queue = queue; P.unheardOnly = !!unheardOnly; P.mix = false; }
   P.qi = P.queue.indexOf(tid); P.id = tid; P.full90 = false; P.armed = false; P.noBump = false; P.start = P.end = 0;
   if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
   const file = Files.get(tid), vid = file ? '' : ytOf(TI.get(tid)?.t);
@@ -676,7 +678,7 @@ function tick() {
 }
 function drawTime() {
   const e = P.id && TI.get(P.id); if (!e) return; const t = E.time(), d = E.dur();
-  $('#p-sub').textContent = (e.t.a || S.data.crates[e.c]?.name || '') + ' · ' + (!P.mode ? (e.t.a ? 'no link yet' : 'not on this device') : P.mode === 'audition' && P.end ? `${fmt(Math.max(0, P.end - t))} left` : `${fmt(t)} / ${fmt(d) || '0:00'}`);
+  $('#p-sub').textContent = (P.mix ? [e.t.a, S.data.crates[e.c]?.name].filter(Boolean).join(' · ') : e.t.a || S.data.crates[e.c]?.name || '') + ' · ' + (!P.mode ? (e.t.a ? 'no link yet' : 'not on this device') : P.mode === 'audition' && P.end ? `${fmt(Math.max(0, P.end - t))} left` : `${fmt(t)} / ${fmt(d) || '0:00'}`);
   if (!seeking) $('#seek').value = d && P.mode ? Math.round(t / d * 1000) : 0;
   $('#seek').setAttribute('aria-valuetext', d && P.mode ? `${fmt(t) || '0:00'} of ${fmt(d)}` : 'Not playing');
 }
@@ -960,6 +962,22 @@ function openSync() {
 }
 
 /* ---------- events ---------- */
+function shuffleIds(crates, unheard) {   // random order, spread across crates: never two from the same crate in a row while another crate still has tracks left
+  const pools = crates.map(c => { const a = c.tracks.filter(t => playable(t.id) && !(unheard && mk(S.me, t.id).l)).map(t => t.id);
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }).filter(a => a.length);
+  const out = []; let last = -1;
+  for (;;) { const live = pools.map((a, i) => i).filter(i => pools[i].length); if (!live.length) break;
+    const pickFrom = live.length > 1 ? live.filter(i => i !== last) : live, pick = pickFrom[Math.random() * pickFrom.length | 0];   // every crate equally likely, so small crates get their turn
+    out.push(pools[pick].pop()); last = pick; }
+  return out;
+}
+function shuffle(cid) {   // unheard tracks first; once everything is heard, everything
+  const cl = cid ? crateList().filter(c => c.id === cid) : crateList(); if (!cl.length) return;
+  let q = shuffleIds(cl, true), un = true; if (!q.length) { q = shuffleIds(cl, false); un = false; }
+  if (!q.length) return toast('Nothing here has a file or a link yet.', 'warn');
+  select(q[0], q, un); P.mix = !cid && cl.length > 1;
+  toast(`Shuffling ${q.length} ${un ? 'unheard ' : ''}track${q.length === 1 ? '' : 's'}${P.mix ? ` from ${new Set(q.map(id => TI.get(id).c)).size} crates` : ''}.`);
+}
 function playUnheard() {
   const c = crateList().find(x => x.id === S.crateId); if (!c) return;
   const un = c.tracks.filter(t => !mk(S.me, t.id).l), q = un.map(t => t.id).filter(playable);
@@ -972,6 +990,7 @@ const ACT = {
   'cycle-heard': () => { const l = ((mk(S.me, P.id).l || 0) + 1) % 3; if (S.me) P.noBump = !l; setMark(P.id, {l}); },
   addto: () => { if (!needMe()) return; drawAddTo(); openDlg('d-addto'); },
   'aud-unheard': playUnheard,
+  shuffle: el => shuffle(el.dataset.c || null),
   pmode: el => { S.playMode = el.dataset.m; ls.set('ca:mode', S.playMode); render(); },
   filter: el => { S.filter = el.dataset.f; render(); },
   sfilter: el => { S.setId = el.dataset.s || null; render(); },
