@@ -92,8 +92,13 @@ h1{font-size:clamp(34px,11vw,56px);line-height:.92;margin:0;font-weight:900;text
 .chip[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
 .notes{padding:20px 16px;display:grid;gap:8px;border-top:3px solid var(--fg);margin-top:-1px}
 .notes label,legend,.field label{font:700 12px var(--mono);text-transform:uppercase}
-textarea,input[type="text"],input[type="password"]{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg);padding:11px 12px;font-size:16px;line-height:1.45}
-textarea:focus,input[type="text"]:focus,input[type="password"]:focus{outline:3px solid var(--fg);outline-offset:0}
+.jump{position:sticky;top:calc(55px + env(safe-area-inset-top));z-index:4;background:var(--bg)}
+.jump .chip{min-height:44px}
+.sec{scroll-margin-top:calc(104px + env(safe-area-inset-top))}
+.srch{padding:12px 16px;border-bottom:3px solid var(--fg)}
+input[type="search"]{-webkit-appearance:none;appearance:none;border-radius:0}
+textarea,input[type="text"],input[type="password"],input[type="search"]{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg);padding:11px 12px;font-size:16px;line-height:1.45}
+textarea:focus,input[type="text"]:focus,input[type="password"]:focus,input[type="search"]:focus{outline:3px solid var(--fg);outline-offset:0}
 .ar{display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--fg);min-height:60px}
 .ar label{display:flex;align-items:center;gap:14px;flex:1;min-width:0;padding:12px 0;cursor:pointer}
 .ar input{width:24px;height:24px;accent-color:var(--fg);margin:0;flex:none}
@@ -266,7 +271,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 /* ---------- state ---------- */
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
   data: {crates: {}, listeners: {}, marks: {}, sets: {}}, me: null,
-  tab: 'crates', crateId: null, filter: 'all', setId: null,
+  tab: 'crates', crateId: null, filter: 'all', setId: null, q: '',
   audLen: +(ls.get('ca:audLen') || 30), auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
 const Files = new Map();            // track id -> File (this device only)
 const NOMARK = Object.freeze({});
@@ -367,6 +372,7 @@ const setsOf = tid => setList().filter(s => s.items[tid]);
 function stats(c, lid) { let heard = 0, up = 0, down = 0, star = 0; const m = cmark(lid, c.id).m || {}; for (const t of c.tracks) { const x = m[t.id]; if (!x) continue; if (x.l) heard++; if (x.v === 1) up++; if (x.v === -1) down++; if (x.s) star++; } return {heard, up, down, star}; }
 function passes(tid) { const f = S.filter; if (tid === P.id || f === 'all') return true; if (f === 'unheard') return !mk(S.me, tid).l; return LS.some(l => mk(l.id, tid).s); }
 const heardWord = l => l === 2 ? 'Listened in full' : l === 1 ? 'Heard' : 'Unheard';
+const fold = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, '').replace(/&/g, ' and ');   // for search: case, accents and apostrophes don't matter
 const tname = t => (t.a ? t.a + ' – ' : '') + t.t;
 const searchUrl = t => 'https://www.youtube.com/results?search_query=' + encodeURIComponent((t.a ? t.a + ' ' : '') + t.t);
 const trackSub = t => [esc(t.a), esc(t.yr), t.d ? fmt(t.d) : '', t.a && !playable(t.id) ? 'no link' : ''].filter(Boolean).join(' · ');
@@ -401,7 +407,7 @@ function ensure(key, html) { if (main.dataset.k === key) return false; main.data
 function draw() {
   reindex();
   const c = S.tab === 'crates' && S.crateId ? crateList().find(x => x.id === S.crateId) : null;
-  setHTML($('#lead'), c || S.tab === 'admin' ? `<a class="back" href="#crates">‹ Crates</a>` :`<a href="#crates"${S.tab === 'crates' ? ' aria-current="page"' : ''}>Crates</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Starred</a>`);
+  setHTML($('#lead'), c || S.tab === 'admin' ? `<a class="back" href="#crates">‹ Crates</a>` :`<a href="#crates"${S.tab === 'crates' ? ' aria-current="page"' : ''}>Crates</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Likes</a>`);
   const me = LS.find(l => l.id === S.me);
   setHTML($('#who'), `<span>${me ? esc([...me.name][0].toUpperCase()) : '?'}</span>`);
   $('#who').setAttribute('aria-label', me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
@@ -438,9 +444,17 @@ function rowHTML(t, sub, extra) {
     <span class="mk">${marksHTML(t.id)}</span></button>${on && extra ? extra : ''}</li>`;
 }
 function drawCrates() {
-  ensure('crates', `<div id="v"></div>`);
+  ensure('crates', `<div class="srch"><input type="search" id="q" enterkeyhint="search" autocomplete="off" aria-label="Search all tracks" placeholder="Search all tracks"></div><div id="v"></div>`);
+  const qi = $('#q'); if (document.activeElement !== qi && qi.value !== S.q) qi.value = S.q;
   if (S.loading) return setHTML($('#v'), `<div class="empty mut">Connecting…</div>`);
-  const cl = crateList();
+  const cl = crateList(), q = fold(S.q).trim();
+  if (q.length >= 2) {   // every word has to appear in the artist, title, section or crate name
+    const words = q.split(/\s+/), hits = [];
+    for (const c of cl) for (const t of c.tracks) { const hay = fold([t.a, t.t, t.g, t.yr, c.name].join(' ')); if (words.every(w => hay.includes(w))) hits.push({c, t}); }
+    const shown = hits.slice(0, 200);
+    return setHTML($('#v'), `<p class="filt">${hits.length} track${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? `, first ${shown.length} shown` : ''}</p><ul class="list" data-list>` +
+      (shown.length ? shown.map(({c, t}) => rowHTML(t, [esc(t.a), esc(c.name), esc(t.g)].filter(Boolean).join(' · '))).join('') : `<li class="empty mut">Nothing matches.</li>`) + `</ul>`);
+  }
   if (!cl.length) return setHTML($('#v'), Object.keys(S.data.crates).length ? `<div class="empty"><p>No crates are switched on.</p><a class="btn" href="#admin">Manage crates</a></div>` : `<div class="empty"><p>No crates yet.</p><button class="btn pri" data-act="load">Load music</button></div>`);
   setHTML($('#v'), `<ul class="list">` + cl.map(c => { const n = c.tracks.length, ms = stats(c, S.me);
     const tal = LS.map(l => { const s = stats(c, l.id); return s.up || s.down || s.star ? ` <span style="color:${l.color}">▲${s.up} ▼${s.down} ★${s.star}</span>` : ''; }).join('');
@@ -448,7 +462,7 @@ function drawCrates() {
 }
 function drawCrate(c) {
   const fresh = ensure('crate:' + c.id + ':' + S.me, `<div class="head"><h1 id="c-name"></h1><p class="sm mut" id="c-sub"></p><div class="acts" id="c-acts"></div></div>
-    <div class="filt" id="c-filt"></div><ul class="list" id="c-tracks" data-list></ul>
+    <div class="filt" id="c-filt"></div><nav class="chips jump" id="c-jump" aria-label="Jump to a section" hidden></nav><ul class="list" id="c-tracks" data-list></ul>
     <div class="notes"><label class="sm mut" for="note-mine">Notes</label><textarea id="note-mine" placeholder="Connections, tracks to look for, where this fits…"></textarea><div id="onotes"></div></div>`);
   const mine = cmark(S.me, c.id), ta = $('#note-mine');
   if (fresh || (document.activeElement !== ta && !noteTimer && ta.value !== (mine.note || ''))) ta.value = mine.note || '';
@@ -461,17 +475,31 @@ function drawCrate(c) {
   const fb = (k, label) => `<button data-act="filter" data-f="${k}" data-fk="f-${k}" aria-pressed="${S.filter === k}">${label}</button>`;
   setHTML($('#c-filt'), fb('all', `All ${n}`) + fb('unheard', `Unheard ${n - ms.heard}`) + fb('starred', `Starred ${starred}`));
   const rows = c.tracks.filter(t => passes(t.id));
-  let sec = null;
-  setHTML($('#c-tracks'), rows.length ? rows.map(t => { const g = t.g || '', h = g !== sec && g ? `<li class="sec">${esc(g)}</li>` : ''; sec = g; return h + rowHTML(t, trackSub(t)); }).join('') : `<li class="empty mut">Nothing here.</li>`);
+  let sec = null; const secs = [];
+  setHTML($('#c-tracks'), rows.length ? rows.map(t => { const g = t.g || ''; let h = ''; if (g !== sec && g) { h = `<li class="sec" id="sec-${secs.length}">${esc(g)}</li>`; secs.push(g); } sec = g; return h + rowHTML(t, trackSub(t)); }).join('') : `<li class="empty mut">Nothing here.</li>`);
+  // a bar of jump buttons once a crate has a few sections; year sections are grouped by decade
+  const years = secs.length && secs.every(g => /^\d{4}$/.test(g)), jumps = [];
+  if (years) secs.forEach((g, i) => { const d = g.slice(0, 3) + '0s'; if (!jumps.some(j => j.label === d)) jumps.push({label: d, i}); });
+  else secs.forEach((g, i) => jumps.push({label: g, i}));
+  $('#c-jump').hidden = secs.length < 3;
+  setHTML($('#c-jump'), secs.length < 3 ? '' : jumps.map(j => `<button class="chip" data-act="jump" data-i="${j.i}" data-fk="j${j.i}">${esc(j.label)}</button>`).join(''));
   setHTML($('#onotes'), LS.filter(l => l.id !== S.me).map(l => { const o = cmark(l.id, c.id).note; return o && o.trim() ? `<p class="on-note" style="--k:${l.color}"><b>${esc(l.name)}</b>${esc(o)}</p>` : ''; }).join(''));
 }
 let noteTimer = 0;
 function saveNote() { clearTimeout(noteTimer); noteTimer = 0; const el = $('#note-mine'); if (!el || !S.crateId || !S.me || !S.data.crates[S.crateId]) return; const v = el.value; if (v === (cmark(S.me, S.crateId).note || '')) return; commit(`marks/${S.me}/crates/${S.crateId}`, 'patch', {note: v}); }
 function drawStarred() {
   ensure('starred', `<div class="chips" id="s-chips"></div><div class="filt" id="s-tools"></div><ul class="list" id="s-list" data-list></ul>`);
-  const sl = setList(), cur = sl.find(s => s.id === S.setId) || null; if (!cur) S.setId = null;
-  const starred = []; for (const c of crateList()) for (const t of c.tracks) if (LS.some(l => mk(l.id, t.id).s)) starred.push(t);
-  setHTML($('#s-chips'), `<button class="chip" data-act="sfilter" data-s="" data-fk="sc-" aria-pressed="${!cur}">Starred ${starred.length}</button>` +
+  const sl = setList(); let key = S.setId || '@both';
+  const cur = key[0] === '@' ? null : sl.find(s => s.id === key) || null; if (key[0] !== '@' && !cur) key = '@both';
+  S.setId = key[0] === '@' ? key : cur.id;
+  const vis = []; for (const c of crateList()) for (const t of c.tracks) vis.push(t);
+  const likes = (lid, tid) => { const m = mk(lid, tid); return m.v === 1 || !!m.s; };   // a like is an upvote or a star
+  const views = [{key: '@both', name: 'Both like', list: vis.filter(t => WHO.every(([id]) => likes(id, t.id))), empty: 'Nothing you both like yet. Upvote or star tracks, and the ones you agree on collect here.'},
+    ...WHO.filter(([id]) => id !== S.me).map(([id, name]) => ({key: '@l:' + id, name: name + ' likes', list: vis.filter(t => likes(id, t.id)), empty: `${name} hasn’t upvoted or starred anything yet.`})),
+    {key: '@star', name: 'Starred', list: vis.filter(t => LS.some(l => mk(l.id, t.id).s)), empty: 'Nothing starred yet. Star tracks while you listen and they collect here.'}];
+  const view = cur ? null : views.find(v => v.key === key) || views[0];   // e.g. after switching listener, "T likes" falls back to Both like
+  if (view) key = S.setId = view.key;
+  setHTML($('#s-chips'), views.map(v => `<button class="chip" data-act="sfilter" data-s="${v.key}" data-fk="sc${v.key}" aria-pressed="${key === v.key}">${esc(v.name)} ${v.list.length}</button>`).join('') +
     sl.map(s => `<button class="chip" data-act="sfilter" data-s="${esc(s.id)}" data-fk="sc-${esc(s.id)}" aria-pressed="${cur?.id === s.id}">${esc(s.name)} ${setItems(s).length}</button>`).join('') +
     `<button class="chip" data-act="new-set" data-fk="sc+" aria-label="New final crate">+ New</button>`);
   const cname = tid => esc(S.data.crates[TI.get(tid).c]?.name || '');
@@ -484,8 +512,8 @@ function drawStarred() {
       : `<li class="empty mut">Empty. Pick a starred track and press + in the player to add it here.</li>`);
   } else {
     $('#s-tools').hidden = true;
-    setHTML($('#s-list'), starred.length ? starred.map(t => rowHTML(t, [esc(t.a), cname(t.id), ...setsOf(t.id).map(s => esc(s.name))].filter(Boolean).join(' · '))).join('')
-      : `<li class="empty mut">Nothing starred yet. Star tracks while you listen and they collect here.</li>`);
+    setHTML($('#s-list'), view.list.length ? view.list.map(t => rowHTML(t, [esc(t.a), cname(t.id), ...setsOf(t.id).map(s => esc(s.name))].filter(Boolean).join(' · '))).join('')
+      : `<li class="empty mut">${esc(view.empty)}</li>`);
   }
 }
 
@@ -926,6 +954,7 @@ const ACT = {
   'adm-tall': el => admTracks(el.dataset.c, true), 'adm-tnone': el => admTracks(el.dataset.c, false),
   'adm-open': el => { const id = el.dataset.c; if (admOpen.has(id)) admOpen.delete(id); else admOpen.add(id); render(); },
   'close-menu': () => closeDlg('d-menu'),
+  jump: el => { const s = $('#sec-' + el.dataset.i); if (s) { s.scrollIntoView({block: 'start'}); s.setAttribute('tabindex', '-1'); s.focus({preventScroll: true}); } },
   'adm-lock': () => { try { sessionStorage.removeItem(ADM_KEY); } catch {} render(); },
   'set-rm': (el, t) => removeFromSet(S.setId, t),
   'set-up': (el, t) => { const it = setItems(setList().find(s => s.id === S.setId)), i = it.findIndex(x => x.tid === t); if (i > 0) moveInSet(S.setId, t, it[i - 1].tid); },
@@ -944,7 +973,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'pick-list') { const f = t.files[0]; if (f) f.text().then(importList, () => toast('That file couldn’t be read.', 'warn')); t.value = ''; }
   else if (t.id === 'pick-folder' || t.id === 'pick-files') { ingest([...t.files].map(f => ({file: f, rel: f.webkitRelativePath || f.name})), $('#loose-name').value.trim()); t.value = ''; }
 });
-document.addEventListener('input', e => { if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); } });
+document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.target.value; render(); return; } if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); } });
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); });
 $('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v && !txEmpty) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
@@ -955,6 +984,8 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {   // tap outside to close, w
   for (const d of $$('dialog[closedby="any"]')) { let out = false; d.addEventListener('pointerdown', e => { out = outside(e, d); }); d.addEventListener('pointerup', e => { if (out && outside(e, d)) d.close(); }); }
 }
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && e.target.id === 'q' && e.target.value) { e.preventDefault(); e.target.value = S.q = ''; render(); return; }
+  if (e.key === 'Enter' && e.target.id === 'q') { e.target.blur(); return; }   // closes the phone keyboard to show the results
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,dialog')) return;
   const k = e.key.toLowerCase();
   if (k === ' ') { if (!P.id || e.target.closest('button,a')) return; e.preventDefault(); toggle(); }
