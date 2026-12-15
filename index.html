@@ -180,7 +180,7 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 <footer id="player" hidden><div class="in">
   <div id="yt" class="off" hidden><div id="yt-p"></div></div>
   <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in track">
-  <div class="p1"><div class="pt"><span id="p-title"></span><span id="p-sub"></span></div><span class="seg" id="p-mode" role="group" aria-label="How tracks play"></span><a id="p-find" target="_blank" rel="noopener" hidden>Find on YouTube ↗</a></div>
+  <div class="p1"><div class="pt"><span id="p-title"></span><span id="p-sub"></span></div><span class="seg" id="p-mode" role="group" aria-label="Shuffle and how tracks play"></span><a id="p-find" target="_blank" rel="noopener" hidden>Find on YouTube ↗</a></div>
   <div class="p2" id="p-ctl"></div>
 </div></footer>
 <audio id="au" preload="auto"></audio>
@@ -278,7 +278,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
   data: {crates: {}, listeners: {}, marks: {}, sets: {}}, me: null,
   tab: 'crates', crateId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
-  audLen: +(ls.get('ca:audLen') || 30), auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
+  audLen: +(ls.get('ca:audLen') || 30), shuffle: ls.get('ca:shuffle') === '1', auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
 const Files = new Map();            // track id -> File (this device only)
 const NOMARK = Object.freeze({});
 let TI = new Map(), LS = [], CONN = null, HASY = false, VIS = new Set();   // VIS: tracks switched on, in crates switched on
@@ -661,8 +661,15 @@ function ytWatch() {   // some phones only start a video from a tap on the video
   ytShow = true; toast('Tap the video once to start the sound. It hides again after.'); drawPlayer();
 }
 function listIds(el) { const l = el.closest('[data-list]'); return l ? $$('[data-t]', l).map(e => e.dataset.t) : []; }
-function select(tid, queue, unheardOnly) {
-  if (queue) { P.queue = queue; P.unheardOnly = !!unheardOnly; P.mix = false; }
+function select(tid, queue, unheardOnly, mixed) {
+  if (queue) {
+    P.base = queue; P.unheardOnly = !!unheardOnly; P.mix = false;
+    if (S.shuffle && !mixed) {   // Shuffle is on: what you've played stays behind you for Back, the rest of the list is mixed
+      const hist = P.id ? P.queue.slice(0, P.qi + 1).filter(id => id !== tid && VIS.has(id)) : [], seen = new Set([...hist, tid]);
+      queue = [...hist, tid, ...mixIds(queue.filter(id => !seen.has(id)))]; P.mix = multiCrate(queue);
+    }
+    P.queue = queue;
+  }
   P.qi = P.queue.indexOf(tid); P.id = tid; P.full90 = false; P.armed = false; P.noBump = false; P.start = P.end = 0;
   if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
   const file = Files.get(tid), vid = file ? '' : ytOf(TI.get(tid)?.t);
@@ -736,7 +743,7 @@ function drawPlayer() {
   el.hidden = !e; if (!e) return;
   const m = mk(S.me, P.id), idle = E.paused() || !P.mode, find = $('#p-find');
   $('#p-title').textContent = e.t.t; $('#p-mode').hidden = !P.mode;
-  setHTML($('#p-mode'), `<button data-act="pmode" data-m="audition" data-fk="pp-a" aria-pressed="${P.mode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pp-f" aria-pressed="${P.mode === 'full'}">Full</button>`); $('#seek').disabled = !P.mode; $('#yt').hidden = P.src !== 'yt'; $('#yt').classList.toggle('off', !ytShow);
+  setHTML($('#p-mode'), `<button data-act="shuf" data-fk="pp-s" aria-pressed="${S.shuffle}" aria-label="Shuffle" title="Shuffle">${IC.shuffle}</button><button data-act="pmode" data-m="audition" data-fk="pp-a" aria-pressed="${P.mode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pp-f" aria-pressed="${P.mode === 'full'}">Full</button>`); $('#seek').disabled = !P.mode; $('#yt').hidden = P.src !== 'yt'; $('#yt').classList.toggle('off', !ytShow);
   find.hidden = !!P.mode; if (!P.mode) find.href = searchUrl(e.t);
   const ctl = $('#p-ctl'); ctl.dataset.t = P.id;
   setHTML(ctl, `<button class="pb" data-act="prev" data-fk="p-b" aria-label="Back to the start. Twice for the previous track.">${IC.prev}</button>
@@ -993,26 +1000,39 @@ function openSync() {
 }
 
 /* ---------- events ---------- */
-function shuffleIds(crates, unheard) {   // random order, spread across crates: never two from the same crate in a row while another crate still has tracks left
-  const pools = crates.map(c => { const a = c.tracks.filter(t => playable(t.id) && !(unheard && mk(S.me, t.id).l)).map(t => t.id);
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }).filter(a => a.length);
+function mixIds(ids) {   // random order, spread across crates: never two from the same crate in a row while another crate still has tracks left
+  const by = new Map(); for (const id of ids) { const c = TI.get(id)?.c; if (!by.has(c)) by.set(c, []); by.get(c).push(id); }
+  const pools = [...by.values()].map(a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; });
   const out = []; let last = -1;
   for (;;) { const live = pools.map((a, i) => i).filter(i => pools[i].length); if (!live.length) break;
     const pickFrom = live.length > 1 ? live.filter(i => i !== last) : live, pick = pickFrom[Math.random() * pickFrom.length | 0];   // every crate equally likely, so small crates get their turn
     out.push(pools[pick].pop()); last = pick; }
   return out;
 }
-function shuffle(cid) {   // unheard tracks first; once everything is heard, everything
+const poolIds = (crates, unheard) => crates.flatMap(c => c.tracks.filter(t => playable(t.id) && !(unheard && mk(S.me, t.id).l)).map(t => t.id));
+const shuffleIds = (crates, unheard) => mixIds(poolIds(crates, unheard));
+const multiCrate = ids => new Set(ids.map(id => TI.get(id)?.c)).size > 1;
+function shuffle(cid) {   // starts a shuffle and turns the Shuffle switch on. Unheard tracks first; once everything is heard, everything
   const cl = cid ? crateList().filter(c => c.id === cid) : crateList(); if (!cl.length) return;
-  let q = shuffleIds(cl, true), un = true; if (!q.length) { q = shuffleIds(cl, false); un = false; }
-  if (!q.length) return toast('Nothing here has a file or a link yet.', 'warn');
-  select(q[0], q, un); P.mix = !cid && cl.length > 1;
+  let un = true, base = poolIds(cl, true); if (!base.length) { base = poolIds(cl, false); un = false; }
+  if (!base.length) return toast('Nothing here has a file or a link yet.', 'warn');
+  S.shuffle = true; ls.set('ca:shuffle', '1');
+  const q = mixIds(base); select(q[0], q, un, true); P.base = base; P.mix = multiCrate(q);
   toast(`Shuffling ${q.length} ${un ? 'unheard ' : ''}track${q.length === 1 ? '' : 's'}${P.mix ? ` from ${new Set(q.map(id => TI.get(id).c)).size} crates` : ''}.`);
+}
+function setShuffle(on) {   // the Shuffle switch: stays on for every list you play from until you turn it off
+  S.shuffle = on; ls.set('ca:shuffle', on ? '1' : '0');
+  if (P.id && P.queue.length) {
+    const head = P.queue.slice(0, P.qi + 1), seen = new Set(head), bi = (P.base || []).indexOf(P.id);
+    const rest = on ? mixIds(P.queue.slice(P.qi + 1)) : bi >= 0 ? P.base.slice(bi + 1).filter(id => !seen.has(id)) : P.queue.slice(P.qi + 1);   // off: carry on in list order from the track playing
+    P.queue = [...head, ...rest]; P.mix = on && multiCrate(P.queue);
+  }
+  toast(on ? 'Shuffle on. Next and back stay shuffled.' : 'Shuffle off.'); render();
 }
 function playUnheard() {
   const c = crateList().find(x => x.id === S.crateId); if (!c) return;
   const un = c.tracks.filter(t => !mk(S.me, t.id).l), q = un.map(t => t.id).filter(playable);
-  if (q.length) select(q[0], q, true); else toast(un.length ? 'Nothing unheard here has a file or a link yet.' : 'You have heard everything in this crate.', un.length ? 'warn' : '');
+  if (q.length) { if (S.shuffle) { const m = mixIds(q); select(m[0], m, true, true); P.base = q; } else select(q[0], q, true); } else toast(un.length ? 'Nothing unheard here has a file or a link yet.' : 'You have heard everything in this crate.', un.length ? 'warn' : '');
 }
 const ACT = {
   pick: (el, t) => { if (t === P.id && P.mode) toggle(); else select(t, listIds(el)); },
@@ -1023,6 +1043,7 @@ const ACT = {
   'aud-unheard': playUnheard,
   shuffle: el => shuffle(el.dataset.c || null),
   pmode: el => setPlayMode(el.dataset.m),
+  shuf: () => setShuffle(!S.shuffle),
   filter: el => { S.filter = el.dataset.f; render(); },
   gfilter: el => { S.gf = el.dataset.f; render(); },
   sfilter: el => { S.setId = el.dataset.s || null; render(); },
