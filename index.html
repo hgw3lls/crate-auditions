@@ -137,6 +137,8 @@ textarea:focus,input[type="text"]:focus,input[type="password"]:focus,input[type=
 dialog{border:3px solid var(--fg);border-bottom:0;padding:0;background:var(--bg);color:var(--fg);width:100%;max-width:640px;margin:auto auto 0;max-height:88%}
 @media (min-width:700px){dialog{margin:auto;border-bottom:3px solid var(--fg);max-width:480px}}
 dialog:modal{overscroll-behavior:contain}
+.dx{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;background:var(--bg);border-bottom:2px solid var(--fg)}
+.dx button{min-height:44px;padding:0 16px;font:800 13px var(--mono);text-transform:uppercase}
 dialog::backdrop{background:color-mix(in srgb,var(--bg) 82%,transparent);overflow:hidden;overscroll-behavior:contain}
 .dlg{padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px}
 .dlg h2{margin:0;font-size:24px;font-weight:900;text-transform:uppercase;letter-spacing:-.02em;line-height:1}
@@ -275,7 +277,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 /* ---------- state ---------- */
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
   data: {crates: {}, listeners: {}, marks: {}, sets: {}}, me: null,
-  tab: 'crates', crateId: null, filter: 'all', setId: null, q: '',
+  tab: 'crates', crateId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
   audLen: +(ls.get('ca:audLen') || 30), auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
 const Files = new Map();            // track id -> File (this device only)
 const NOMARK = Object.freeze({});
@@ -403,7 +405,22 @@ const setList = () => Object.entries(S.data.sets).map(([id, s]) => ({id, name: S
 const setItems = s => Object.entries(s.items).filter(([tid, v]) => v && VIS.has(tid)).map(([tid, v]) => ({tid, pos: v.pos || 0, by: v.by})).sort((a, b) => a.pos - b.pos || natcmp(a.tid, b.tid));
 const setsOf = tid => setList().filter(s => s.items[tid]);
 function stats(c, lid) { let heard = 0, up = 0, down = 0, star = 0; const m = cmark(lid, c.id).m || {}; for (const t of c.tracks) { const x = m[t.id]; if (!x) continue; if (x.l) heard++; if (x.v === 1) up++; if (x.v === -1) down++; if (x.s) star++; } return {heard, up, down, star}; }
-function passes(tid) { const f = S.filter; if (tid === P.id || f === 'all') return true; if (f === 'unheard') return !mk(S.me, tid).l; return LS.some(l => mk(l.id, tid).s); }
+const likes = (lid, tid) => { const m = mk(lid, tid); return m.v === 1 || !!m.s; };   // a like is an upvote or a star
+function quickFilters() {   // [key, label, test]; the ones about "me" only once a listener is picked
+  const other = S.me && LS.find(l => l.id !== S.me && isWho(l.id));
+  return [['all', 'All', () => true], ['unheard', 'Unheard', id => !mk(S.me, id).l],
+    ...(S.me ? [['mine', 'I like', id => likes(S.me, id)]] : []),
+    ...(other ? [['other', other.name + ' likes', id => likes(other.id, id)]] : []),
+    ['both', 'Both like', id => WHO.every(([l]) => likes(l, id))],
+    ['split', 'Split', id => { const a = mk(WHO[0][0], id).v, b = mk(WHO[1][0], id).v; return a * b === -1; }],
+    ['starred', 'Starred', id => LS.some(l => mk(l.id, id).s)],
+    ...(S.me ? [['novote', 'No vote yet', id => { const m = mk(S.me, id); return !m.v && !m.s; }], ['down', 'I voted down', id => mk(S.me, id).v === -1]] : [])];
+}
+const findWords = q => fold(q).trim().split(/\s+/).filter(Boolean);
+const matches = (t, cname, words) => { if (!words.length) return true; const hay = fold([t.a, t.t, t.g, t.yr, cname].join(' ')); return words.every(w => hay.includes(w)); };
+function chipsHTML(defs, tracks, cur, act) {   // one row of quick filter chips with counts
+  return defs.map(([k, label, test]) => `<button class="chip" data-act="${act}" data-f="${k}" data-fk="${act}-${k}" aria-pressed="${cur === k}">${esc(label)} ${tracks.filter(t => test(t.id)).length}</button>`).join('');
+}
 const heardWord = l => l === 2 ? 'Listened in full' : l === 1 ? 'Heard' : 'Unheard';
 const fold = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, '').replace(/&/g, ' and ');   // for search: case, accents and apostrophes don't matter
 const tname = t => (t.a ? t.a + ' – ' : '') + t.t;
@@ -478,16 +495,18 @@ function rowHTML(t, sub, extra) {
     <span class="mk">${marksHTML(t.id)}</span></button>${on && extra ? extra : ''}</li>`;
 }
 function drawCrates() {
-  ensure('crates', `<div class="srch"><input type="search" id="q" enterkeyhint="search" autocomplete="off" aria-label="Search all tracks" placeholder="Search all tracks"></div><div id="v"></div>`);
+  ensure('crates', `<div class="srch"><input type="search" id="q" enterkeyhint="search" autocomplete="off" aria-label="Search all tracks" placeholder="Search all tracks"></div><div class="chips" id="g-filt" role="group" aria-label="Quick filters across all crates"></div><div id="v"></div>`);
   const qi = $('#q'); if (document.activeElement !== qi && qi.value !== S.q) qi.value = S.q;
-  if (S.loading) return setHTML($('#v'), `<div class="empty mut">Connecting…</div>`);
-  const cl = crateList(), q = fold(S.q).trim();
-  if (q.length >= 2) {   // every word has to appear in the artist, title, section or crate name
-    const words = q.split(/\s+/), hits = [];
-    for (const c of cl) for (const t of c.tracks) { const hay = fold([t.a, t.t, t.g, t.yr, c.name].join(' ')); if (words.every(w => hay.includes(w))) hits.push({c, t}); }
-    const shown = hits.slice(0, 200);
-    return setHTML($('#v'), `<p class="filt">${hits.length} track${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? `, first ${shown.length} shown` : ''}</p><ul class="list" data-list>` +
-      (shown.length ? shown.map(({c, t}) => rowHTML(t, [esc(t.a), esc(c.name), esc(t.g)].filter(Boolean).join(' · '))).join('') : `<li class="empty mut">Nothing matches.</li>`) + `</ul>`);
+  if (S.loading) { $('#g-filt').hidden = true; return setHTML($('#v'), `<div class="empty mut">Connecting…</div>`); }
+  const cl = crateList(), words = fold(S.q).trim().length >= 2 ? findWords(S.q) : [], defs = quickFilters();
+  if (!defs.some(d => d[0] === S.gf)) S.gf = 'all';
+  const all = cl.flatMap(c => c.tracks.filter(t => matches(t, c.name, words)).map(t => ({t, c})));
+  $('#g-filt').hidden = !cl.length;
+  setHTML($('#g-filt'), chipsHTML(defs, all.map(x => x.t), S.gf, 'gfilter'));
+  if (words.length || S.gf !== 'all') {   // a track list across crates, grouped by crate; every search word has to appear in the artist, title, section or crate
+    const test = defs.find(d => d[0] === S.gf)[2], hits = all.filter(x => test(x.t.id)); let last = null;
+    return setHTML($('#v'), `<p class="filt">${hits.length} track${hits.length === 1 ? '' : 's'}${words.length ? ` matching “${esc(S.q.trim())}”` : ''}</p><ul class="list" data-list>` +
+      (hits.length ? hits.map(({t, c}) => { const h = c !== last ? `<li class="sec">${esc(c.name)}</li>` : ''; last = c; return h + rowHTML(t, [esc(t.a), esc(t.g)].filter(Boolean).join(' · ')); }).join('') : `<li class="empty mut">Nothing matches.</li>`) + `</ul>`);
   }
   if (!cl.length) return setHTML($('#v'), Object.keys(S.data.crates).length ? `<div class="empty"><p>No crates are switched on.</p><a class="btn" href="#admin">Manage crates</a></div>` : `<div class="empty"><p>No crates yet.</p><button class="btn pri" data-act="load">Load music</button></div>`);
   const unBy = cl.map(c => c.tracks.filter(t => !mk(S.me, t.id).l).length), unAll = unBy.reduce((a, n) => a + n, 0), unC = unBy.filter(Boolean).length;
@@ -498,7 +517,7 @@ function drawCrates() {
 }
 function drawCrate(c) {
   const fresh = ensure('crate:' + c.id + ':' + S.me, `<div class="head"><h1 id="c-name"></h1><p class="sm mut" id="c-sub"></p><div class="acts" id="c-acts"></div></div>
-    <div class="filt" id="c-filt"></div><nav class="chips jump" id="c-jump" aria-label="Jump to a section" hidden></nav><ul class="list" id="c-tracks" data-list></ul>
+    <div class="srch"><input type="search" id="cq" enterkeyhint="search" autocomplete="off" aria-label="Search this crate" placeholder="Search this crate"></div><div class="chips" id="c-filt" role="group" aria-label="Quick filters"></div><nav class="chips jump" id="c-jump" aria-label="Jump to a section" hidden></nav><ul class="list" id="c-tracks" data-list></ul>
     <div class="notes"><label class="sm mut" for="note-mine">Notes</label><textarea id="note-mine" placeholder="Connections, tracks to look for, where this fits…"></textarea><div id="onotes"></div></div>`);
   const mine = cmark(S.me, c.id), ta = $('#note-mine');
   if (fresh || (document.activeElement !== ta && !noteTimer && ta.value !== (mine.note || ''))) ta.value = mine.note || '';
@@ -508,9 +527,11 @@ function drawCrate(c) {
   $('#c-sub').textContent = `${ms.heard}/${n} heard${total ? ' · ' + fmtLong(total) : ''}${can < n ? ` · ${can} playable here` : ''}`;
   setHTML($('#c-acts'), `<button class="btn pri" data-act="aud-unheard" data-fk="au">${IC.play} Unheard</button><button class="btn" data-act="shuffle" data-c="${esc(c.id)}" data-fk="sh">${IC.shuffle} Shuffle</button>
     <span class="seg" role="group" aria-label="How tracks play"><button data-act="pmode" data-m="audition" data-fk="pm-a" aria-pressed="${S.playMode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pm-f" aria-pressed="${S.playMode === 'full'}">Full</button></span>`);
-  const fb = (k, label) => `<button data-act="filter" data-f="${k}" data-fk="f-${k}" aria-pressed="${S.filter === k}">${label}</button>`;
-  setHTML($('#c-filt'), fb('all', `All ${n}`) + fb('unheard', `Unheard ${n - ms.heard}`) + fb('starred', `Starred ${starred}`));
-  const rows = c.tracks.filter(t => passes(t.id));
+  const cqi = $('#cq'); if (document.activeElement !== cqi && cqi.value !== S.cq) cqi.value = S.cq;
+  const defs = quickFilters(); if (!defs.some(d => d[0] === S.filter)) S.filter = 'all';
+  const words = findWords(S.cq), found = c.tracks.filter(t => matches(t, '', words)), test = defs.find(d => d[0] === S.filter)[2];
+  setHTML($('#c-filt'), chipsHTML(defs, found, S.filter, 'filter'));
+  const rows = found.filter(t => t.id === P.id || test(t.id));
   let sec = null; const secs = [];
   setHTML($('#c-tracks'), rows.length ? rows.map(t => { const g = t.g || ''; let h = ''; if (g !== sec && g) { h = `<li class="sec" id="sec-${secs.length}">${esc(g)}</li>`; secs.push(g); } sec = g; return h + rowHTML(t, trackSub(t, g === String(t.yr || ''))); }).join('') : `<li class="empty mut">Nothing here.</li>`);
   // a bar of jump buttons once a crate has a few sections; year sections are grouped by decade
@@ -993,6 +1014,7 @@ const ACT = {
   shuffle: el => shuffle(el.dataset.c || null),
   pmode: el => { S.playMode = el.dataset.m; ls.set('ca:mode', S.playMode); render(); },
   filter: el => { S.filter = el.dataset.f; render(); },
+  gfilter: el => { S.gf = el.dataset.f; render(); },
   sfilter: el => { S.setId = el.dataset.s || null; render(); },
   audlen: el => { S.audLen = +el.dataset.n; ls.set('ca:audLen', S.audLen); openMenu(); render(); },
   who: openWho, be: el => becomeListener(el.dataset.l), menu: openMenu,
@@ -1025,6 +1047,7 @@ const ACT = {
   'adm-name': async el => { const id = el.dataset.c, c = S.data.crates[id]; if (!c) return; const n = (await askText('Rename crate', c.name, 'Rename') || '').trim(); if (n && n !== c.name) commit('crates/' + id, 'patch', {name: n, src: c.src || c.name}); },
   'adm-open': el => { const id = el.dataset.c; if (admOpen.has(id)) admOpen.delete(id); else admOpen.add(id); render(); },
   'close-menu': () => closeDlg('d-menu'),
+  'dlg-close': el => el.closest('dialog')?.close(),
   jump: el => { const s = $('#sec-' + el.dataset.i); if (s) { s.scrollIntoView({block: 'start'}); s.setAttribute('tabindex', '-1'); s.focus({preventScroll: true}); } },
   'adm-lock': () => { try { sessionStorage.removeItem(ADM_KEY); } catch {} render(); },
   'set-rm': (el, t) => removeFromSet(S.setId, t),
@@ -1044,19 +1067,21 @@ document.addEventListener('change', e => {
   else if (t.id === 'pick-list') { const f = t.files[0]; if (f) f.text().then(importList, () => toast('That file couldn’t be read.', 'warn')); t.value = ''; }
   else if (t.id === 'pick-folder' || t.id === 'pick-files') { ingest([...t.files].map(f => ({file: f, rel: f.webkitRelativePath || f.name})), $('#loose-name').value.trim()); t.value = ''; }
 });
-document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.target.value; render(); return; } if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); } });
+document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id === 'cq') { S[e.target.id] = e.target.value; render(); return; } if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); } });
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); });
 $('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v && !txEmpty) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
 document.addEventListener('submit', e => { if (e.target.id !== 'adm-form') return; e.preventDefault(); admUnlock($('#adm-pw').value); });
 $('#at-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#at-name').value.trim(); if (!n || !needMe()) return; addToSet(createSet(n), P.id); $('#at-name').value = ''; drawAddTo(); });
-if (!('closedBy' in HTMLDialogElement.prototype)) {   // tap outside to close, where the browser doesn't do it itself
+for (const d of $$('dialog[closedby="any"]')) {   // every panel gets a Close bar, so none depends on tapping outside (iPhone Safari doesn't do that by itself)
+  d.insertAdjacentHTML('afterbegin', `<div class="dx"><button type="button" data-act="dlg-close">Close ✕</button></div>`);
+  if ('closedBy' in HTMLDialogElement.prototype) continue;   // tap outside to close where the browser doesn't: a tap on the dimmed area lands on the dialog itself
   const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
-  for (const d of $$('dialog[closedby="any"]')) { let out = false; d.addEventListener('pointerdown', e => { out = outside(e, d); }); d.addEventListener('pointerup', e => { if (out && outside(e, d)) d.close(); }); }
+  d.addEventListener('click', e => { if (e.target === d && outside(e, d)) d.close(); });
 }
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && e.target.id === 'q' && e.target.value) { e.preventDefault(); e.target.value = S.q = ''; render(); return; }
-  if (e.key === 'Enter' && e.target.id === 'q') { e.target.blur(); return; }   // closes the phone keyboard to show the results
+  if (e.key === 'Escape' && (e.target.id === 'q' || e.target.id === 'cq') && e.target.value) { e.preventDefault(); e.target.value = S[e.target.id] = ''; render(); return; }
+  if (e.key === 'Enter' && (e.target.id === 'q' || e.target.id === 'cq')) { e.target.blur(); return; }   // closes the phone keyboard to show the results
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,dialog')) return;
   const k = e.key.toLowerCase();
   if (k === ' ') { if (!P.id || e.target.closest('button,a')) return; e.preventDefault(); toggle(); }
@@ -1073,7 +1098,7 @@ document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#dropveil
 document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; const list = [...e.dataTransfer.files].find(f => /\.csv$/i.test(f.name)); if (list) return importList(await list.text()); ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
 function route() {
   const h = location.hash; saveNote();
-  if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) S.filter = 'all'; S.tab = 'crates'; S.crateId = id; }
+  if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
   else { S.tab = h === '#starred' ? 'starred' : h === '#admin' ? 'admin' : 'crates'; S.crateId = null; }
   window.scrollTo(0, 0); render();
 }
