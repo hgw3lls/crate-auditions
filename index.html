@@ -111,7 +111,15 @@ textarea:focus,input[type="text"]:focus,input[type="password"]:focus,input[type=
 .ar.off .cn,.ar.off .tn{text-decoration:line-through;opacity:.45}
 .filt.bare{border:0;padding:0;min-height:44px}
 ::placeholder{color:var(--ph);opacity:1}
-#note-mine{min-height:110px;resize:vertical}
+#note-mine,#gnote-mine,#nt-in{min-height:110px;resize:vertical}
+.pb.has{background:var(--fg);color:var(--bg)}
+.p2 .pb{min-width:0}
+.rnotes{padding:0 16px 12px 46px;margin-top:-4px}
+.rnotes .on-note{margin-top:6px}
+.nrow{display:flex;justify-content:flex-end}
+.cnote{display:grid;gap:4px;padding:14px 16px;border-bottom:1px solid var(--fg)}
+.cnote a{font-weight:900;text-transform:uppercase}
+h2.sec{margin:0}
 .on-note{padding-left:10px;border-left:6px solid var(--k);white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
 .on-note b{display:block;font:700 12px var(--mono);text-transform:uppercase;color:var(--k)}
 
@@ -216,6 +224,12 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
   <div class="acts"><button class="btn" value="no" autofocus>Cancel</button><button class="btn warn" value="yes" id="cf-ok"></button></div>
 </form></dialog>
 
+<dialog id="d-note" closedby="any" aria-labelledby="nt-t"><div class="dlg">
+  <h2 id="nt-t"></h2><p class="sm mut" id="nt-sub"></p>
+  <label class="sm mut" for="nt-in">My note on this track</label><textarea id="nt-in" maxlength="2000" placeholder="Where it fits, what to skip, who it’s for…"></textarea>
+  <div id="nt-o"></div>
+  <div class="acts"><button class="btn pri" type="button" data-act="dlg-close">Done</button></div>
+</div></dialog>
 <dialog id="d-text" closedby="any" aria-labelledby="tx-t"><form class="dlg" id="tx-form">
   <h2 id="tx-t"></h2>
   <input type="text" id="tx-in" maxlength="60" autocomplete="off" aria-labelledby="tx-t">
@@ -259,6 +273,7 @@ const IC = {
   star: svg('<path d="M8 1.2l2.1 4.4 4.8.6-3.5 3.3.9 4.8L8 12l-4.3 2.3.9-4.8L1.1 6.2l4.8-.6z"/>'),
   play: svg('<path d="M4.5 2.5v11l9-5.5z"/>'), pause: svg('<path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z"/>'),
   next: svg('<path d="M3 2.5v11L10.5 8zM11 2.5h2.2v11H11z"/>'), shuffle: svg('<path d="M1 10.6h2.6l6-6.2H12V2.6L15.2 5 12 7.4V5.8h-1.8l-6 6.2H1zM1 4.4h3.2L6.4 6.6l-1 1-1.8-1.8H1zM8.6 9.4l1-1 .6.6H12V7.4l3.2 2.4L12 12.2v-1.6H9.8z"/>'), prev: svg('<path d="M13 2.5v11L5.5 8zM2.8 2.5H5v11H2.8z"/>'),
+  note: svg('<path fill-rule="evenodd" d="M3 1h7.5L13 3.5V15H3zm1.6 1.6v10.8h6.8V4.2H9V2.6zM6 6.5h4V8H6zm0 3h4V11H6z"/>'),
   plus: svg('<path d="M7.1 2h1.8v5.1H14v1.8H8.9V14H7.1V8.9H2V7.1h5.1z"/>'),
 };
 function toast(msg, kind) { const t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg; $('#toasts').append(t); setTimeout(() => t.remove(), kind ? 6500 : 3200); }
@@ -394,13 +409,18 @@ function reindex() {
   TI = new Map(); VIS = new Set(); const cr = S.data.crates;
   HASY = false;
   for (const c in cr) for (const t of effTracks(cr[c])) { TI.set(t.id, {c, t}); if (cr[c].off || t.x) continue; VIS.add(t.id); if (t.y) HASY = true; }
-  LS = Object.entries({...Object.fromEntries(WHO.map(([id, name], i) => [id, {name, at: i}])), ...S.data.listeners}).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.at - b.at || natcmp(a.id, b.id));
+  const L0 = Object.fromEntries(WHO.map(([id, name], i) => [id, {name, at: i}])); for (const id in S.data.listeners) L0[id] = {...L0[id], ...S.data.listeners[id]};
+  LS = Object.entries(L0).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.at - b.at || natcmp(a.id, b.id));
   let k = 0; for (const l of LS) l.color = l.id === S.me ? 'currentColor' : `var(--l${k++ % 4})`;
 }
 const allCrates = () => Object.entries(S.data.crates).map(([id, c]) => ({id, name: String(c.name || 'Crate'), key: String(c.src || c.name || ''), off: !!c.off, tracks: effTracks(c)})).sort((a, b) => natcmp(a.key, b.key));   // src: the crate's name in the list it came from, kept when renamed
 const crateList = () => allCrates().filter(c => !c.off).map(c => ({...c, tracks: c.tracks.filter(t => !t.x)}));   // what listeners see: switched-off crates and tracks are left out
 const mk = (lid, tid) => { const e = TI.get(tid); return (e && lid && S.data.marks[lid]?.[e.c]?.m?.[tid]) || NOMARK; };
 const cmark = (lid, cid) => (lid && S.data.marks[lid]?.[cid]) || NOMARK;
+const noteOf = (lid, tid) => String(mk(lid, tid).n || '').trim();
+const hasNote = tid => LS.some(l => noteOf(l.id, tid));
+const whoName = l => l.id === S.me ? 'You' : l.name;
+const notesHTML = (list, get) => list.map(l => { const n = String(get(l) || '').trim(); return n ? `<p class="on-note" style="--k:${l.color}"><b>${esc(whoName(l))}</b>${esc(n)}</p>` : ''; }).join('');
 const setList = () => Object.entries(S.data.sets).map(([id, s]) => ({id, name: String(s.name || 'Crate'), pos: s.pos || 0, items: s.items || {}})).sort((a, b) => a.pos - b.pos || natcmp(a.id, b.id));
 const setItems = s => Object.entries(s.items).filter(([tid, v]) => v && VIS.has(tid)).map(([tid, v]) => ({tid, pos: v.pos || 0, by: v.by})).sort((a, b) => a.pos - b.pos || natcmp(a.tid, b.tid));
 const setsOf = tid => setList().filter(s => s.items[tid]);
@@ -414,6 +434,7 @@ function quickFilters() {   // [key, label, test]; the ones about "me" only once
     ['both', 'Both like', id => WHO.every(([l]) => likes(l, id))],
     ['split', 'Split', id => { const a = mk(WHO[0][0], id).v, b = mk(WHO[1][0], id).v; return a * b === -1; }],
     ['starred', 'Starred', id => LS.some(l => mk(l.id, id).s)],
+    ['noted', 'Has notes', id => hasNote(id)],
     ...(S.me ? [['novote', 'No vote yet', id => { const m = mk(S.me, id); return !m.v && !m.s; }], ['down', 'I voted down', id => mk(S.me, id).v === -1]] : [])];
 }
 const findWords = q => fold(q).trim().split(/\s+/).filter(Boolean);
@@ -457,14 +478,14 @@ function ensure(key, html) { if (main.dataset.k === key) return false; main.data
 function draw() {
   reindex();
   const c = S.tab === 'crates' && S.crateId ? crateList().find(x => x.id === S.crateId) : null;
-  const deep = c || S.tab === 'admin';   // inside a crate or Manage crates, Crates is the way back; Likes is always one tap away
+  const deep = c || S.tab === 'admin' || S.tab === 'notes';   // inside a crate or Manage crates, Crates is the way back; Likes is always one tap away
   setHTML($('#lead'), `<a href="#crates"${deep ? ' class="back"' : S.tab === 'crates' ? ' aria-current="page"' : ''}>${deep ? '‹ Crates' : 'Crates'}</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Likes</a>`);
   const me = LS.find(l => l.id === S.me);
   setHTML($('#who'), `<span>${me ? esc([...me.name][0].toUpperCase()) : 'Who?'}</span>`);
   $('#who').classList.toggle('wide', !me);
   $('#who').setAttribute('aria-label', me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
   drawSync(); drawBanner();
-  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'starred') drawStarred(); else if (c) drawCrate(c); else drawCrates();
+  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'notes') drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (c) drawCrate(c); else drawCrates();
   drawPlayer();
 }
 function syncState() {
@@ -485,7 +506,7 @@ function drawBanner() {
   setHTML($('#banner'), h);
 }
 function marksHTML(tid) {
-  return LS.map(l => { const m = mk(l.id, tid); if (!m.v && !m.s) return '';
+  return (hasNote(tid) ? `<span class="o" title="Has notes"><span class="sr">has notes</span>${IC.note}</span>` : '') + LS.map(l => { const m = mk(l.id, tid); if (!m.v && !m.s) return '';
     const w = [m.v === 1 ? 'upvoted' : m.v === -1 ? 'downvoted' : '', m.s ? 'starred' : ''].filter(Boolean).join(', '), who = l.id === S.me ? 'You' : l.name;
     return `<span class="o${l.id === S.me ? ' me' : ''}" style="--k:${l.color}" title="${esc(who)}: ${w}"><span class="sr">${esc(who)}: ${w}</span>${m.v === 1 ? IC.up : m.v === -1 ? IC.down : ''}${m.s ? IC.star : ''}</span>`; }).join('');
 }
@@ -519,7 +540,7 @@ function drawCrates() {
 function drawCrate(c) {
   const fresh = ensure('crate:' + c.id + ':' + S.me, `<div class="head"><h1 id="c-name"></h1><p class="sm mut" id="c-sub"></p><div class="acts" id="c-acts"></div></div>
     <div class="srch"><input type="search" id="cq" enterkeyhint="search" autocomplete="off" aria-label="Search this crate" placeholder="Search this crate"></div><div class="chips" id="c-filt" role="group" aria-label="Quick filters"></div><nav class="chips jump" id="c-jump" aria-label="Jump to a section" hidden></nav><ul class="list" id="c-tracks" data-list></ul>
-    <div class="notes"><label class="sm mut" for="note-mine">Notes</label><textarea id="note-mine" placeholder="Connections, tracks to look for, where this fits…"></textarea><div id="onotes"></div></div>`);
+    <div class="notes"><label class="sm mut" for="note-mine">Crate notes</label><textarea id="note-mine" placeholder="Connections, tracks to look for, where this fits…"></textarea><div id="onotes"></div></div>`);
   const mine = cmark(S.me, c.id), ta = $('#note-mine');
   if (fresh || (document.activeElement !== ta && !noteTimer && ta.value !== (mine.note || ''))) ta.value = mine.note || '';
   const n = c.tracks.length, total = c.tracks.reduce((a, t) => a + (t.d || 0), 0), ms = stats(c, S.me), starred = c.tracks.filter(t => LS.some(l => mk(l.id, t.id).s)).length;
@@ -543,7 +564,40 @@ function drawCrate(c) {
   setHTML($('#c-jump'), secs.length < 3 ? '' : jumps.map(j => `<button class="chip" data-act="jump" data-i="${j.i}" data-fk="j${j.i}">${esc(j.label)}</button>`).join(''));
   setHTML($('#onotes'), LS.filter(l => l.id !== S.me).map(l => { const o = cmark(l.id, c.id).note; return o && o.trim() ? `<p class="on-note" style="--k:${l.color}"><b>${esc(l.name)}</b>${esc(o)}</p>` : ''; }).join(''));
 }
-let noteTimer = 0;
+let noteTimer = 0, noteTid = null;
+const NT = {};   // general and song notes: save shortly after typing stops, and when leaving the box
+const NSAVE = {
+  'gnote-mine': () => { const el = $('#gnote-mine'); if (!el || !S.me) return; const v = el.value; if (v === (S.data.listeners[S.me]?.note || '')) return;
+    const w = WHO.findIndex(x => x[0] === S.me); commit('listeners/' + S.me, 'patch', S.data.listeners[S.me]?.name || w < 0 ? {note: v} : {name: WHO[w][1], at: w, note: v}); },
+  'nt-in': () => { const el = $('#nt-in'); if (!el || !noteTid || !S.me || !TI.has(noteTid)) return; const v = el.value; if (v === (mk(S.me, noteTid).n || '')) return; setMark(noteTid, {n: v}); },
+};
+function saveNow(id) { clearTimeout(NT[id]); NT[id] = 0; NSAVE[id]?.(); }
+function openNote(tid) {
+  if (!needMe() || !TI.has(tid)) return; const e = TI.get(tid); noteTid = tid;
+  $('#nt-t').textContent = e.t.t; $('#nt-sub').textContent = [e.t.a, S.data.crates[e.c]?.name].filter(Boolean).join(' · ');
+  $('#nt-in').value = mk(S.me, tid).n || ''; openDlg('d-note'); drawNoteDlg();
+}
+function drawNoteDlg() {   // the other person's note updates live while the box is open
+  if (!$('#d-note').open || !noteTid) return;
+  const ta = $('#nt-in'), mine = mk(S.me, noteTid).n || ''; if (document.activeElement !== ta && !NT['nt-in'] && ta.value !== mine) ta.value = mine;
+  setHTML($('#nt-o'), notesHTML(LS.filter(l => l.id !== S.me), l => noteOf(l.id, noteTid)));
+}
+function drawNotes() {
+  ensure('notes:' + S.me, `<div class="head"><h1>Notes</h1><p class="sm mut">General notes, plus every note on a song or a crate.</p></div>
+    <div class="notes" style="border-top:0"><label class="sm mut" for="gnote-mine">General notes</label><textarea id="gnote-mine" placeholder="Plans, the order of the night, things to ask the DJ…"></textarea><div id="g-o"></div></div>
+    <h2 class="sec">Song notes</h2><ul class="list" id="n-songs" data-list></ul><h2 class="sec">Crate notes</h2><div id="n-crates"></div>`);
+  const ta = $('#gnote-mine'), mine = S.data.listeners[S.me]?.note || '';
+  ta.disabled = !S.me; ta.placeholder = S.me ? 'Plans, the order of the night, things to ask the DJ…' : 'Choose who is listening to write notes.';
+  if (document.activeElement !== ta && !NT['gnote-mine'] && ta.value !== mine) ta.value = mine;
+  setHTML($('#g-o'), notesHTML(LS.filter(l => l.id !== S.me), l => S.data.listeners[l.id]?.note));
+  const cl = crateList(), songs = cl.flatMap(c => c.tracks.filter(t => hasNote(t.id)).map(t => ({t, c})));
+  setHTML($('#n-songs'), songs.length ? songs.map(({t, c}) => rowHTML(t, [esc(t.a), esc(c.name)].filter(Boolean).join(' · ')).replace(/<\/li>$/,
+    `<div class="rnotes">${notesHTML(LS, l => noteOf(l.id, t.id))}<div class="nrow"><button class="lnk" data-act="note-edit" data-t="${esc(t.id)}" data-fk="ne${esc(t.id)}">${noteOf(S.me, t.id) ? 'Edit my note' : 'Add my note'}</button></div></div></li>`)).join('')
+    : `<li class="empty mut">No song notes yet. While a track plays, press the note button in the player.</li>`);
+  const cn = cl.filter(c => LS.some(l => String(cmark(l.id, c.id).note || '').trim()));
+  setHTML($('#n-crates'), cn.length ? cn.map(c => `<div class="cnote"><a href="#crate-${encodeURIComponent(c.id)}">${esc(c.name)} ›</a>${notesHTML(LS, l => cmark(l.id, c.id).note)}</div>`).join('')
+    : `<p class="empty mut">No crate notes yet. Each crate has a notes box at the bottom of its page.</p>`);
+}
 function saveNote() { clearTimeout(noteTimer); noteTimer = 0; const el = $('#note-mine'); if (!el || !S.crateId || !S.me || !S.data.crates[S.crateId]) return; const v = el.value; if (v === (cmark(S.me, S.crateId).note || '')) return; commit(`marks/${S.me}/crates/${S.crateId}`, 'patch', {note: v}); }
 function drawStarred() {
   ensure('starred', `<div class="chips" id="s-chips"></div><div class="filt" id="s-tools"></div><ul class="list" id="s-list" data-list></ul>`);
@@ -755,8 +809,9 @@ function drawPlayer() {
     <button class="pb" data-act="up" data-fk="p-u" aria-pressed="${m.v === 1}" aria-label="Upvote">${IC.up}</button>
     <button class="pb" data-act="down" data-fk="p-d" aria-pressed="${m.v === -1}" aria-label="Downvote">${IC.down}</button>
     <button class="pb" data-act="star" data-fk="p-s" aria-pressed="${!!m.s}" aria-label="Star">${IC.star}</button>
+    <button class="pb${hasNote(P.id) ? ' has' : ''}" data-act="note" data-fk="p-no" aria-label="Notes on this track${hasNote(P.id) ? ' (has notes)' : ''}">${IC.note}</button>
     <button class="pb" data-act="addto" data-fk="p-a" aria-pressed="${setsOf(P.id).length > 0}" aria-label="Add to a final crate">${IC.plus}</button>`);
-  drawTime();
+  drawTime(); drawNoteDlg();
 }
 let seeking = false;
 $('#seek').addEventListener('input', () => { seeking = true; });
@@ -881,14 +936,16 @@ function exportText(scope, fmtk) {
   if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets}, null, 2);
   if (fmtk === 'csv') {
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const head = (scope === 'final' ? ['Final crate', 'Position'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
-    const row = (cn, t) => [cn, t.a || '', t.t, t.f, fmt(t.d)].concat(LS.flatMap(l => { const m = mk(l.id, t.id); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.l === 2 ? 'full' : m.l === 1 ? 'heard' : 'unheard', m.s ? 'yes' : '']; }), [ytOf(t) ? 'https://youtu.be/' + ytOf(t) : '']);
+    const head = (scope === 'final' ? ['Final crate', 'Position'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star', l.name + ' note']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
+    const row = (cn, t) => [cn, t.a || '', t.t, t.f, fmt(t.d)].concat(LS.flatMap(l => { const m = mk(l.id, t.id); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.l === 2 ? 'full' : m.l === 1 ? 'heard' : 'unheard', m.s ? 'yes' : '', noteOf(l.id, t.id)]; }), [ytOf(t) ? 'https://youtu.be/' + ytOf(t) : '']);
     const rows = [head];
     if (scope === 'final') for (const s of sl) setItems(s).forEach((i, n) => { const e = TI.get(i.tid); rows.push([s.name, n + 1].concat(row(S.data.crates[e.c]?.name, e.t))); });
     else for (const c of cl) for (const t of c.tracks) rows.push(row(c.name, t).concat([setsOf(t.id).map(s => s.name).join('; ')]));
     return rows.map(r => r.map(q).join(',')).join('\n') + '\n';
   }
   const o = [`# Crate auditions`, ``, `Exported ${date}. Listeners: ${LS.map(l => l.name).join(', ') || 'none yet'}.`, ``];
+  const quote = (who, n) => [`Notes from ${who}:`, ``, ...String(n).trim().split('\n').map(x => '> ' + x), ``];
+  if (scope === 'all' && LS.some(l => String(S.data.listeners[l.id]?.note || '').trim())) { o.push(`## General notes`, ``); for (const l of LS) { const n = S.data.listeners[l.id]?.note; if (n && n.trim()) o.push(...quote(l.name, n)); } }
   if (scope !== 'crate') {
     o.push(`## Final crates`, ``);
     if (!sl.length) o.push(`None yet.`, ``);
@@ -908,6 +965,8 @@ function exportText(scope, fmtk) {
       o.push(`| # | Track | Length | ${LS.map(l => p(l.name)).join(' | ')}${LS.length ? ' | ' : ''}Final crates |`, `|---|---|---|${LS.map(() => '---|').join('')}---|`);
       c.tracks.forEach((t, i) => o.push(`| ${i + 1} | ${p(tname(t))} | ${fmt(t.d)} | ${LS.map(l => cell(l, t.id)).join(' | ')}${LS.length ? ' | ' : ''}${p(setsOf(t.id).map(s => s.name).join(', '))} |`));
       o.push(``);
+      const sn = c.tracks.filter(t => hasNote(t.id));
+      if (sn.length) { o.push(`Song notes:`, ``); for (const t of sn) o.push(`- ${tname(t)}: ` + LS.filter(l => noteOf(l.id, t.id)).map(l => `**${l.name}:** ${noteOf(l.id, t.id).replace(/\s*\n\s*/g, ' / ')}`).join('; ')); o.push(``); }
     }
   }
   return o.join('\n');
@@ -931,12 +990,12 @@ function openWho() {
 }
 function becomeListener(lid) {
   const w = WHO.findIndex(x => x[0] === lid);
-  if (w >= 0 && !S.data.listeners[lid]) commit('listeners/' + lid, 'set', {name: WHO[w][1], at: w});
+  if (w >= 0 && !S.data.listeners[lid]?.name) commit('listeners/' + lid, 'patch', {name: WHO[w][1], at: w});   // patch, so a general note already saved is kept
   S.me = lid; ls.set('ca:me', lid); closeDlg('d-who'); render();
 }
 function openMenu() {
   const inCrate = S.tab === 'crates' && S.data.crates[S.crateId], cur = P.id && TI.get(P.id), sysDark = matchMedia('(prefers-color-scheme: dark)').matches;
-  $('#menu-body').innerHTML = `<button class="mi" data-act="load">Load music or a track list</button><button class="mi" data-act="export">Export</button>
+  $('#menu-body').innerHTML = `<a class="mi" href="#notes" data-act="close-menu">Notes</a><button class="mi" data-act="load">Load music or a track list</button><button class="mi" data-act="export">Export</button>
     <button class="mi" data-act="sync"><span>Share &amp; sync</span><span class="sm">${esc(syncState()[1])}</span></button>
     ${cur ? `<button class="mi" data-act="yt-link"><span>YouTube link for this track</span><span class="sm">${ytOf(cur.t) ? 'set' : 'none'}</span></button>` : ''}
     <div class="mi"><span>Quick listen length</span><span class="seg" role="group" aria-label="Quick listen length">${[15, 30, 60].map(n => `<button data-act="audlen" data-n="${n}" aria-pressed="${S.audLen === n}">${n}s</button>`).join('')}</span></div>
@@ -1040,6 +1099,8 @@ const ACT = {
   toggle, prev: prevTap, next: () => advance(false), keep: keepListening,
   up: () => vote(P.id, 1), down: () => vote(P.id, -1), star: () => star(P.id),
   'cycle-heard': () => { const l = ((mk(S.me, P.id).l || 0) + 1) % 3; if (S.me) P.noBump = !l; setMark(P.id, {l}); },
+  note: () => openNote(P.id),
+  'note-edit': el => openNote(el.dataset.t),
   addto: () => { if (!needMe()) return; drawAddTo(); openDlg('d-addto'); },
   'aud-unheard': playUnheard,
   shuffle: el => shuffle(el.dataset.c || null),
@@ -1099,8 +1160,11 @@ document.addEventListener('change', e => {
   else if (t.id === 'pick-list') { const f = t.files[0]; if (f) f.text().then(importList, () => toast('That file couldn’t be read.', 'warn')); t.value = ''; }
   else if (t.id === 'pick-folder' || t.id === 'pick-files') { ingest([...t.files].map(f => ({file: f, rel: f.webkitRelativePath || f.name})), $('#loose-name').value.trim()); t.value = ''; }
 });
-document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id === 'cq') { S[e.target.id] = e.target.value; render(); return; } if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); } });
-document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); });
+document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id === 'cq') { S[e.target.id] = e.target.value; render(); return; } if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); }
+  const id = e.target.id; if (NSAVE[id]) { if (!needMe()) return; clearTimeout(NT[id]); NT[id] = setTimeout(() => saveNow(id), 900); } });
+document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); if (NSAVE[e.target.id]) saveNow(e.target.id); });
+$('#d-note').addEventListener('close', () => { saveNow('nt-in'); noteTid = null; });
+addEventListener('pagehide', () => { saveNote(); saveNow('gnote-mine'); saveNow('nt-in'); });
 $('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v && !txEmpty) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
 document.addEventListener('submit', e => { if (e.target.id !== 'adm-form') return; e.preventDefault(); admUnlock($('#adm-pw').value); });
@@ -1129,9 +1193,9 @@ document.addEventListener('dragover', e => { if (fileDrag(e)) { e.preventDefault
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#dropveil').hidden = true; });
 document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; const list = [...e.dataTransfer.files].find(f => /\.csv$/i.test(f.name)); if (list) return importList(await list.text()); ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
 function route() {
-  const h = location.hash; saveNote();
+  const h = location.hash; saveNote(); saveNow('gnote-mine');
   if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
-  else { S.tab = h === '#starred' ? 'starred' : h === '#admin' ? 'admin' : 'crates'; S.crateId = null; }
+  else { S.tab = h === '#starred' ? 'starred' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; }
   window.scrollTo(0, 0); render();
 }
 window.addEventListener('hashchange', route);
