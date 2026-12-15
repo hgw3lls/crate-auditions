@@ -92,8 +92,15 @@ h1{font-size:clamp(34px,11vw,56px);line-height:.92;margin:0;font-weight:900;text
 .chip[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
 .notes{padding:20px 16px;display:grid;gap:8px;border-top:3px solid var(--fg);margin-top:-1px}
 .notes label,legend,.field label{font:700 12px var(--mono);text-transform:uppercase}
-textarea,input[type="text"]{width:100%;border:2px solid var(--fg);background:var(--bg);padding:11px 12px;font-size:16px;line-height:1.45}
-textarea:focus,input[type="text"]:focus{outline:3px solid var(--fg);outline-offset:0}
+textarea,input[type="text"],input[type="password"]{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg);padding:11px 12px;font-size:16px;line-height:1.45}
+textarea:focus,input[type="text"]:focus,input[type="password"]:focus{outline:3px solid var(--fg);outline-offset:0}
+.ar{display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--fg);min-height:60px}
+.ar label{display:flex;align-items:center;gap:14px;flex:1;min-width:0;padding:12px 0;cursor:pointer}
+.ar input{width:24px;height:24px;accent-color:var(--fg);margin:0;flex:none}
+.ar.tr{min-height:50px}
+.ar.tr label{padding:9px 0}
+.ar.off .cn,.ar.off .tn{text-decoration:line-through;opacity:.45}
+.filt.bare{border:0;padding:0;min-height:44px}
 ::placeholder{color:var(--ph);opacity:1}
 #note-mine{min-height:110px;resize:vertical}
 .on-note{padding-left:10px;border-left:6px solid var(--k);white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
@@ -263,7 +270,7 @@ const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail:
   audLen: +(ls.get('ca:audLen') || 30), auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
 const Files = new Map();            // track id -> File (this device only)
 const NOMARK = Object.freeze({});
-let TI = new Map(), LS = [], CONN = null, HASY = false;
+let TI = new Map(), LS = [], CONN = null, HASY = false, VIS = new Set();   // VIS: tracks switched on, in crates switched on
 const WHO = [['lt', 'T'], ['lm', 'M']];   // the two listeners; anyone added before stays listed
 const isWho = id => WHO.some(w => w[0] === id);
 
@@ -344,17 +351,18 @@ function afterData() {
 
 /* ---------- derived ---------- */
 function reindex() {
-  TI = new Map(); const cr = S.data.crates;
+  TI = new Map(); VIS = new Set(); const cr = S.data.crates;
   HASY = false;
-  for (const c in cr) for (const t of (cr[c].tracks || [])) { TI.set(t.id, {c, t}); if (t.y) HASY = true; }
+  for (const c in cr) for (const t of (cr[c].tracks || [])) { TI.set(t.id, {c, t}); if (cr[c].off || t.x) continue; VIS.add(t.id); if (t.y) HASY = true; }
   LS = Object.entries({...Object.fromEntries(WHO.map(([id, name], i) => [id, {name, at: i}])), ...S.data.listeners}).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.at - b.at || natcmp(a.id, b.id));
   let k = 0; for (const l of LS) l.color = l.id === S.me ? 'currentColor' : `var(--l${k++ % 4})`;
 }
-const crateList = () => Object.entries(S.data.crates).map(([id, c]) => ({id, name: String(c.name || 'Crate'), tracks: c.tracks || []})).sort((a, b) => natcmp(a.name, b.name));
+const allCrates = () => Object.entries(S.data.crates).map(([id, c]) => ({id, name: String(c.name || 'Crate'), off: !!c.off, tracks: c.tracks || []})).sort((a, b) => natcmp(a.name, b.name));
+const crateList = () => allCrates().filter(c => !c.off).map(c => ({...c, tracks: c.tracks.filter(t => !t.x)}));   // what listeners see: switched-off crates and tracks are left out
 const mk = (lid, tid) => { const e = TI.get(tid); return (e && lid && S.data.marks[lid]?.[e.c]?.m?.[tid]) || NOMARK; };
 const cmark = (lid, cid) => (lid && S.data.marks[lid]?.[cid]) || NOMARK;
 const setList = () => Object.entries(S.data.sets).map(([id, s]) => ({id, name: String(s.name || 'Crate'), pos: s.pos || 0, items: s.items || {}})).sort((a, b) => a.pos - b.pos || natcmp(a.id, b.id));
-const setItems = s => Object.entries(s.items).filter(([tid, v]) => v && TI.has(tid)).map(([tid, v]) => ({tid, pos: v.pos || 0, by: v.by})).sort((a, b) => a.pos - b.pos || natcmp(a.tid, b.tid));
+const setItems = s => Object.entries(s.items).filter(([tid, v]) => v && VIS.has(tid)).map(([tid, v]) => ({tid, pos: v.pos || 0, by: v.by})).sort((a, b) => a.pos - b.pos || natcmp(a.tid, b.tid));
 const setsOf = tid => setList().filter(s => s.items[tid]);
 function stats(c, lid) { let heard = 0, up = 0, down = 0, star = 0; const m = cmark(lid, c.id).m || {}; for (const t of c.tracks) { const x = m[t.id]; if (!x) continue; if (x.l) heard++; if (x.v === 1) up++; if (x.v === -1) down++; if (x.s) star++; } return {heard, up, down, star}; }
 function passes(tid) { const f = S.filter; if (tid === P.id || f === 'all') return true; if (f === 'unheard') return !mk(S.me, tid).l; return LS.some(l => mk(l.id, tid).s); }
@@ -393,12 +401,12 @@ function ensure(key, html) { if (main.dataset.k === key) return false; main.data
 function draw() {
   reindex();
   const c = S.tab === 'crates' && S.crateId ? crateList().find(x => x.id === S.crateId) : null;
-  setHTML($('#lead'), c ? `<a class="back" href="#crates">‹ Crates</a>` : `<a href="#crates"${S.tab === 'crates' ? ' aria-current="page"' : ''}>Crates</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Starred</a>`);
+  setHTML($('#lead'), c || S.tab === 'admin' ? `<a class="back" href="#crates">‹ Crates</a>` :`<a href="#crates"${S.tab === 'crates' ? ' aria-current="page"' : ''}>Crates</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Starred</a>`);
   const me = LS.find(l => l.id === S.me);
   setHTML($('#who'), `<span>${me ? esc([...me.name][0].toUpperCase()) : '?'}</span>`);
   $('#who').setAttribute('aria-label', me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
   drawSync(); drawBanner();
-  if (S.tab === 'starred') drawStarred(); else if (c) drawCrate(c); else drawCrates();
+  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'starred') drawStarred(); else if (c) drawCrate(c); else drawCrates();
   drawPlayer();
 }
 function syncState() {
@@ -433,7 +441,7 @@ function drawCrates() {
   ensure('crates', `<div id="v"></div>`);
   if (S.loading) return setHTML($('#v'), `<div class="empty mut">Connecting…</div>`);
   const cl = crateList();
-  if (!cl.length) return setHTML($('#v'), `<div class="empty"><p>No crates yet.</p><button class="btn pri" data-act="load">Load music</button></div>`);
+  if (!cl.length) return setHTML($('#v'), Object.keys(S.data.crates).length ? `<div class="empty"><p>No crates are switched on.</p><a class="btn" href="#admin">Manage crates</a></div>` : `<div class="empty"><p>No crates yet.</p><button class="btn pri" data-act="load">Load music</button></div>`);
   setHTML($('#v'), `<ul class="list">` + cl.map(c => { const n = c.tracks.length, ms = stats(c, S.me);
     const tal = LS.map(l => { const s = stats(c, l.id); return s.up || s.down || s.star ? ` <span style="color:${l.color}">▲${s.up} ▼${s.down} ★${s.star}</span>` : ''; }).join('');
     return `<li><a class="row" href="#crate-${encodeURIComponent(c.id)}"><span class="g"><span class="cn">${esc(c.name)}</span><span class="sm mut">${ms.heard}/${n} heard${tal ? ' ·' + tal : ''}</span><span class="bar"><i style="width:${n ? Math.round(ms.heard / n * 100) : 0}%"></i></span></span></a></li>`; }).join('') + `</ul>`);
@@ -479,6 +487,48 @@ function drawStarred() {
     setHTML($('#s-list'), starred.length ? starred.map(t => rowHTML(t, [esc(t.a), cname(t.id), ...setsOf(t.id).map(s => esc(s.name))].filter(Boolean).join(' · '))).join('')
       : `<li class="empty mut">Nothing starred yet. Star tracks while you listen and they collect here.</li>`);
   }
+}
+
+/* ---------- manage: switch crates and tracks on or off for everyone. The password keeps the page out of the way; it is not security, since the page's code is public ---------- */
+const ADM_HASH = '4dea5c7cb70f50322ec9d734aa4aa078be9227c05251e18991c596f387552370', ADM_KEY = 'ca:admin', admOpen = new Set();
+const admOk = () => { try { return sessionStorage.getItem(ADM_KEY) === '1'; } catch { return false; } };
+async function admUnlock(pw) {
+  const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  if (h !== ADM_HASH) { toast('Wrong password.', 'warn'); $('#adm-pw')?.select(); return; }
+  try { sessionStorage.setItem(ADM_KEY, '1'); } catch {} render();
+}
+function admCrate(cid, on) { const c = S.data.crates[cid]; if (c && !c.off !== on) commit('crates/' + cid, 'patch', {off: !on}); }
+function admTracks(cid, on, only) {   // only: a track id, or every track in the crate when left out
+  const c = S.data.crates[cid]; if (!c) return;
+  let changed = false;
+  const tracks = (c.tracks || []).map(t => { if ((only && t.id !== only) || !t.x === on) return t; changed = true; const n = {...t}; if (on) delete n.x; else n.x = 1; return n; });
+  if (changed) commit('crates/' + cid, 'set', {...c, tracks});
+}
+function drawAdmin() {
+  if (!admOk()) {
+    if (ensure('admin-lock', `<div class="head"><h1>Manage crates</h1><p class="sm mut">Enter the password to switch crates and tracks on or off.</p>
+      <form id="adm-form" class="inl"><input type="password" id="adm-pw" autocomplete="off" aria-label="Password" placeholder="Password"><button class="btn pri">Unlock</button></form></div>`)) $('#adm-pw').focus();
+    return;
+  }
+  ensure('admin', `<div class="head"><h1>Manage crates</h1><p class="sm mut" id="a-sub"></p><div class="acts" id="a-acts"></div></div><ul class="list" id="a-list"></ul>`);
+  if (S.loading) return setHTML($('#a-list'), `<li class="empty mut">Connecting…</li>`);
+  const cl = allCrates(), con = cl.filter(c => !c.off).length, tn = cl.reduce((a, c) => a + c.tracks.length, 0), ton = cl.reduce((a, c) => a + c.tracks.filter(t => !t.x).length, 0);
+  $('#a-sub').textContent = `${con} of ${cl.length} crates on · ${ton} of ${tn} tracks on. Anything switched off is hidden for T and M.`;
+  setHTML($('#a-acts'), `<span class="filt bare">Crates<button data-act="adm-all" data-fk="a-all">All</button><button data-act="adm-none" data-fk="a-none">None</button></span><button class="btn" data-act="adm-lock" data-fk="a-lock">Lock</button>`);
+  if (!cl.length) return setHTML($('#a-list'), `<li class="empty mut">No crates yet.</li>`);
+  setHTML($('#a-list'), cl.map(c => {
+    const id = esc(c.id), on = c.tracks.filter(t => !t.x).length, open = admOpen.has(c.id);
+    let h = `<li class="ar${c.off ? ' off' : ''}"><label><input type="checkbox" data-ac="${id}" data-fk="ac${id}"${c.off ? '' : ' checked'}><span class="g"><span class="cn">${esc(c.name)}</span><span class="sm mut">${on} of ${c.tracks.length} tracks on</span></span></label>
+      <button class="lnk sm" data-act="adm-open" data-c="${id}" data-fk="ao${id}" aria-expanded="${open}">${open ? 'Hide tracks' : 'Tracks'}</button></li>`;
+    if (!open) return h;
+    h += `<li class="filt">Tracks<button data-act="adm-tall" data-c="${id}" data-fk="at${id}">All</button><button data-act="adm-tnone" data-c="${id}" data-fk="an${id}">None</button></li>`;
+    let sec = null;
+    for (const t of c.tracks) {
+      const g = t.g || ''; if (g !== sec && g) h += `<li class="sec">${esc(g)}</li>`; sec = g; const tid = esc(t.id);
+      h += `<li class="ar tr${t.x ? ' off' : ''}"><label><input type="checkbox" data-at="${tid}" data-c="${id}" data-fk="t${tid}"${t.x ? '' : ' checked'}><span class="g"><span class="tn">${esc(t.t)}</span>${t.a ? `<span class="sm mut">${esc(t.a)}</span>` : ''}</span></label></li>`;
+    }
+    return h;
+  }).join(''));
 }
 
 /* ---------- player: one bar for the selected track. Plays the local file, or else the track's YouTube video ---------- */
@@ -565,10 +615,10 @@ au.addEventListener('error', () => { if (P.id && P.src === 'file' && au.getAttri
 function advance(auto) {
   const rest = () => { E.pause(); E.vol(1); if (P.mode === 'audition') P.mode = 'full'; render(); };
   if (auto && !S.auto) return rest();
-  for (let i = P.qi + 1; i < P.queue.length; i++) { const id = P.queue[i]; if (!TI.has(id) || (P.unheardOnly && mk(S.me, id).l) || (auto && !playable(id))) continue; select(id); return; }
+  for (let i = P.qi + 1; i < P.queue.length; i++) { const id = P.queue[i]; if (!VIS.has(id) || (P.unheardOnly && mk(S.me, id).l) || (auto && !playable(id))) continue; select(id); return; }
   rest(); toast('End of the list.');
 }
-function back() { for (let i = P.qi - 1; i >= 0; i--) if (TI.has(P.queue[i])) return select(P.queue[i]); if (P.mode) E.seek(P.mode === 'audition' ? P.start : 0); }
+function back() { for (let i = P.qi - 1; i >= 0; i--) if (VIS.has(P.queue[i])) return select(P.queue[i]); if (P.mode) E.seek(P.mode === 'audition' ? P.start : 0); }
 function stopPlayer() { au.pause(); if (au.getAttribute('src')) { au.removeAttribute('src'); au.load(); } ytStop(); if (P.url) { URL.revokeObjectURL(P.url); P.url = null; } P.id = null; P.mode = null; P.src = null; P.queue = []; }
 function keepListening() { if (!P.id || P.mode !== 'audition') return; P.mode = 'full'; E.vol(1); E.play(); tick(); render(); }
 function toggle() { if (!P.id) return; if (!P.mode) { if (playable(P.id)) select(P.id); else toast('No file or link for this track yet.', 'warn'); return; } if (E.paused()) E.play(); else E.pause(); }
@@ -644,7 +694,7 @@ function importList(text) {   // a CSV track list: crate, position, section, yea
       t.t = r.t.slice(0, 200); if (r.a) t.a = r.a.slice(0, 120); if (r.g) t.g = r.g.slice(0, 80); if (r.yr) t.yr = r.yr.slice(0, 10); if (r.y) t.y = r.y;
       total++; if (t.y) links++;
     }
-    commit('crates/' + cid, 'set', {name, tracks, at: cur?.at || Date.now()});
+    commit('crates/' + cid, 'set', {...cur, name, tracks, at: cur?.at || Date.now()});   // keeps the crate switched on or off
   }
   if (!total) { toast('No tracks were found in that list.', 'warn'); return; }
   toast(`${total} tracks in ${groups.size} crate${groups.size === 1 ? '' : 's'}. ${links} have a YouTube link.`);
@@ -671,7 +721,7 @@ function ingest(entries, looseName) {
       if (hit) { Files.set(hit.id, f); if (!hit.f) { hit.f = fname; dirty = true; } continue; }
       const t = {id: tid, t: base.slice(0, 200), f: fname}; byId.set(tid, t); tracks.push(t); Files.set(tid, f); nt++; dirty = true;
     }
-    if (dirty) commit('crates/' + cid, 'set', {name, tracks, at: cur?.at || Date.now()});
+    if (dirty) commit('crates/' + cid, 'set', {...cur, name, tracks, at: cur?.at || Date.now()});
   }
   toast(`Audio ready for ${total} track${total === 1 ? '' : 's'}` + (nt ? `, ${nt} new.` : '.'));
   closeDlg('d-load'); render();
@@ -772,6 +822,7 @@ function openMenu() {
     <div class="mi"><span>Quick listen length</span><span class="seg" role="group" aria-label="Quick listen length">${[15, 30, 60].map(n => `<button data-act="audlen" data-n="${n}" aria-pressed="${S.audLen === n}">${n}s</button>`).join('')}</span></div>
     <div class="mi"><span>Appearance<br><span class="sm">System is ${sysDark ? 'dark' : 'light'} now</span></span><span class="seg" role="group" aria-label="Appearance">${[['', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-act="theme" data-th="${v}" aria-pressed="${theme === v}">${l}</button>`).join('')}</span></div>
     <label class="mi"><span>Play the next track automatically</span><input type="checkbox" id="auto"${S.auto ? ' checked' : ''}></label>
+    <a class="mi" href="#admin" data-act="close-menu">Manage crates</a>
     ${inCrate ? `<button class="mi warn" data-act="rm-crate">Remove this crate</button>` : ''}`;
   openDlg('d-menu');
 }
@@ -831,8 +882,8 @@ function openSync() {
 
 /* ---------- events ---------- */
 function playUnheard() {
-  const c = S.data.crates[S.crateId]; if (!c) return;
-  const un = (c.tracks || []).filter(t => !mk(S.me, t.id).l), q = un.map(t => t.id).filter(playable);
+  const c = crateList().find(x => x.id === S.crateId); if (!c) return;
+  const un = c.tracks.filter(t => !mk(S.me, t.id).l), q = un.map(t => t.id).filter(playable);
   if (q.length) select(q[0], q, true); else toast(un.length ? 'Nothing unheard here has a file or a link yet.' : 'You have heard everything in this crate.', un.length ? 'warn' : '');
 }
 const ACT = {
@@ -870,6 +921,12 @@ const ACT = {
   'new-set': async () => { const n = await askText('New final crate', '', 'Create'); if (n) { S.setId = createSet(n); render(); } },
   'rename-set': async () => { const id = S.setId, s = S.data.sets[id], n = s && await askText('Rename', s.name); if (n && n !== s.name) commit('sets/' + id, 'patch', {name: n}); },
   'del-set': async () => { const id = S.setId, s = S.data.sets[id]; if (s && await confirmDlg('Delete this final crate?', `“${s.name}” is deleted for everyone. The tracks stay starred.`, 'Delete')) { S.setId = null; commit('sets/' + id, 'delete'); } },
+  'adm-all': () => { for (const c of allCrates()) admCrate(c.id, true); },
+  'adm-none': () => { for (const c of allCrates()) admCrate(c.id, false); },
+  'adm-tall': el => admTracks(el.dataset.c, true), 'adm-tnone': el => admTracks(el.dataset.c, false),
+  'adm-open': el => { const id = el.dataset.c; if (admOpen.has(id)) admOpen.delete(id); else admOpen.add(id); render(); },
+  'close-menu': () => closeDlg('d-menu'),
+  'adm-lock': () => { try { sessionStorage.removeItem(ADM_KEY); } catch {} render(); },
   'set-rm': (el, t) => removeFromSet(S.setId, t),
   'set-up': (el, t) => { const it = setItems(setList().find(s => s.id === S.setId)), i = it.findIndex(x => x.tid === t); if (i > 0) moveInSet(S.setId, t, it[i - 1].tid); },
   'set-down': (el, t) => { const it = setItems(setList().find(s => s.id === S.setId)), i = it.findIndex(x => x.tid === t); if (i >= 0 && i < it.length - 1) moveInSet(S.setId, t, it[i + 2]?.tid || null); },
@@ -881,6 +938,8 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'auto') { S.auto = t.checked; ls.set('ca:auto', S.auto ? '1' : '0'); }
+  else if (t.dataset.ac) admCrate(t.dataset.ac, t.checked);
+  else if (t.dataset.at) admTracks(t.dataset.c, t.checked, t.dataset.at);
   else if (t.closest('#at-list') && t.dataset.set) { if (t.checked) addToSet(t.dataset.set, P.id); else removeFromSet(t.dataset.set, P.id); }
   else if (t.id === 'pick-list') { const f = t.files[0]; if (f) f.text().then(importList, () => toast('That file couldn’t be read.', 'warn')); t.value = ''; }
   else if (t.id === 'pick-folder' || t.id === 'pick-files') { ingest([...t.files].map(f => ({file: f, rel: f.webkitRelativePath || f.name})), $('#loose-name').value.trim()); t.value = ''; }
@@ -889,6 +948,7 @@ document.addEventListener('input', e => { if (e.target.id === 'note-mine') { if 
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); });
 $('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v && !txEmpty) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
+document.addEventListener('submit', e => { if (e.target.id !== 'adm-form') return; e.preventDefault(); admUnlock($('#adm-pw').value); });
 $('#at-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#at-name').value.trim(); if (!n || !needMe()) return; addToSet(createSet(n), P.id); $('#at-name').value = ''; drawAddTo(); });
 if (!('closedBy' in HTMLDialogElement.prototype)) {   // tap outside to close, where the browser doesn't do it itself
   const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
@@ -912,7 +972,7 @@ document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preve
 function route() {
   const h = location.hash; saveNote();
   if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) S.filter = 'all'; S.tab = 'crates'; S.crateId = id; }
-  else { S.tab = h === '#starred' ? 'starred' : 'crates'; S.crateId = null; }
+  else { S.tab = h === '#starred' ? 'starred' : h === '#admin' ? 'admin' : 'crates'; S.crateId = null; }
   window.scrollTo(0, 0); render();
 }
 window.addEventListener('hashchange', route);
