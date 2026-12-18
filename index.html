@@ -42,7 +42,8 @@ p{margin:0}
 #top{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:stretch;border-bottom:3px solid var(--fg);padding-top:env(safe-area-inset-top);min-height:52px}
 #lead{flex:1;display:flex;min-width:0}
 #lead a{flex:1;display:flex;align-items:center;padding:0 16px;text-decoration:none;font-weight:800;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:359px){#lead a{padding:0 10px} #who.wide{padding:0 8px}}
+@media (max-width:479px){#lead a{padding:0 6px;flex:1 1 auto;justify-content:center;letter-spacing:0;font-size:13px}}
+@media (max-width:359px){#lead a{padding:0 4px;font-size:12px} #who.wide{padding:0 8px}}
 #lead a+a{border-left:2px solid var(--fg)}
 #lead a[aria-current]{background:var(--fg);color:var(--bg)}
 .icb{width:50px;min-height:52px;display:grid;place-items:center;flex:none;border-left:2px solid var(--fg)}
@@ -293,7 +294,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 /* ---------- state ---------- */
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
   data: {crates: {}, listeners: {}, marks: {}, sets: {}}, me: null,
-  tab: 'crates', crateId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
+  tab: 'crates', crateId: null, plId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
   audLen: +(ls.get('ca:audLen') || 30), shuffle: ls.get('ca:shuffle') === '1', auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
 const Files = new Map();            // track id -> File (this device only)
 const NOMARK = Object.freeze({});
@@ -422,7 +423,7 @@ const noteOf = (lid, tid) => String(mk(lid, tid).n || '').trim();
 const hasNote = tid => LS.some(l => noteOf(l.id, tid));
 const whoName = l => l.id === S.me ? 'You' : l.name;
 const notesHTML = (list, get) => list.map(l => { const n = String(get(l) || '').trim(); return n ? `<p class="on-note" style="--k:${l.color}"><b>${esc(whoName(l))}</b>${esc(n)}</p>` : ''; }).join('');
-const setList = () => Object.entries(S.data.sets).map(([id, s]) => ({id, name: String(s.name || 'Crate'), pos: s.pos || 0, items: s.items || {}, frame: Array.isArray(s.frame) ? s.frame.filter(b => b && b.g) : null})).sort((a, b) => a.pos - b.pos || natcmp(a.id, b.id));
+const setList = () => Object.entries(S.data.sets).map(([id, s]) => ({id, name: String(s.name || 'Crate'), pos: s.pos || 0, items: s.items || {}, about: String(s.about || ''), frame: Array.isArray(s.frame) ? s.frame.filter(b => b && b.g) : null})).sort((a, b) => a.pos - b.pos || natcmp(a.id, b.id));
 const setItems = s => Object.entries(s.items).filter(([tid, v]) => v && VIS.has(tid)).map(([tid, v]) => ({tid, pos: v.pos || 0, by: v.by, g: v.g || ''})).sort((a, b) => a.pos - b.pos || natcmp(a.tid, b.tid));
 const ADDED = 'Added later';   // a framed final crate: tracks added with + have no block until moved into one
 const blkOf = (s, i) => s.frame && s.frame.some(b => b.g === i.g) ? i.g : ADDED;
@@ -496,14 +497,15 @@ function ensure(key, html) { if (main.dataset.k === key) return false; main.data
 function draw() {
   reindex();
   const c = S.tab === 'crates' && S.crateId ? crateList().find(x => x.id === S.crateId) : null;
-  const deep = c || S.tab === 'admin' || S.tab === 'notes';   // inside a crate or Manage crates, Crates is the way back; Likes is always one tap away
-  setHTML($('#lead'), `<a href="#crates"${deep ? ' class="back"' : S.tab === 'crates' ? ' aria-current="page"' : ''}>${deep ? '‹ Crates' : 'Crates'}</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Likes</a>`);
+  const pl = S.tab === 'playlists' && S.plId ? setList().find(x => x.id === S.plId && x.frame) : null;
+  const deep = c || S.tab === 'admin' || S.tab === 'notes';   // inside a crate or Manage crates, Crates is the way back; inside a playlist, Playlists is; Likes is always one tap away
+  setHTML($('#lead'), `<a href="#crates"${deep ? ' class="back"' : S.tab === 'crates' ? ' aria-current="page"' : ''}>${deep ? '‹ Crates' : 'Crates'}</a><a href="#playlists"${pl ? ' class="back"' : S.tab === 'playlists' ? ' aria-current="page"' : ''}>${pl ? '‹ Playlists' : 'Playlists'}</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Likes</a>`);
   const me = LS.find(l => l.id === S.me);
   setHTML($('#who'), `<span>${me ? esc([...me.name][0].toUpperCase()) : 'Who?'}</span>`);
   $('#who').classList.toggle('wide', !me);
   $('#who').setAttribute('aria-label', me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
   drawSync(); drawBanner();
-  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'notes') drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (c) drawCrate(c); else drawCrates();
+  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'notes') drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (c) drawCrate(c); else drawCrates();
   drawPlayer();
 }
 function syncState() {
@@ -619,7 +621,7 @@ function drawNotes() {
 function saveNote() { clearTimeout(noteTimer); noteTimer = 0; const el = $('#note-mine'); if (!el || !S.crateId || !S.me || !S.data.crates[S.crateId]) return; const v = el.value; if (v === (cmark(S.me, S.crateId).note || '')) return; commit(`marks/${S.me}/crates/${S.crateId}`, 'patch', {note: v}); }
 function drawStarred() {
   ensure('starred', `<div class="chips" id="s-chips"></div><div class="filt" id="s-tools"></div><ul class="list" id="s-list" data-list></ul>`);
-  const sl = setList(); let key = S.setId || '@both';
+  const sl = setList().filter(s => !s.frame); let key = S.setId || '@both';
   const cur = key[0] === '@' ? null : sl.find(s => s.id === key) || null; if (key[0] !== '@' && !cur) key = '@both';
   S.setId = key[0] === '@' ? key : cur.id;
   const vis = []; for (const c of crateList()) for (const t of c.tracks) vis.push(t);
@@ -638,8 +640,7 @@ function drawStarred() {
     const items = setOrder(cur), len = i => TI.get(i.tid).t.d || 0, dur = items.reduce((a, i) => a + len(i), 0);
     $('#s-tools').hidden = false;
     setHTML($('#s-tools'), `<span class="mut">${items.length} track${items.length === 1 ? '' : 's'}${dur ? ' · ' + fmtLong(dur) : ''}</span><button data-act="rename-set" data-fk="st-r">Rename</button><button data-act="del-set" data-fk="st-d">Delete</button>`);
-    const row = (i, n) => rowHTML(TI.get(i.tid).t, `${n + 1} · ${esc(TI.get(i.tid).t.a) || cname(i.tid)}`,
-      `<div class="ord"><button class="lnk" data-act="set-up" data-fk="o-u"${n ? '' : ' disabled'}>Move up</button><button class="lnk" data-act="set-down" data-fk="o-d"${n < items.length - 1 ? '' : ' disabled'}>Move down</button><button class="lnk" data-act="set-rm" data-fk="o-x">Remove</button></div>`);
+    const row = (i, n) => rowHTML(TI.get(i.tid).t, `${n + 1} · ${esc(TI.get(i.tid).t.a) || cname(i.tid)}`, ordHTML(n, items.length));
     let n = 0;
     setHTML($('#s-list'), !items.length && !cur.frame ? `<li class="empty mut">Empty. Pick a starred track and press + in the player to add it here.</li>`
       : cur.frame ? blockGroups(cur, items).map(b => { const d = b.items.reduce((a, i) => a + len(i), 0);
@@ -650,6 +651,39 @@ function drawStarred() {
     setHTML($('#s-list'), view.list.length ? view.list.map(t => rowHTML(t, [esc(t.a), cname(t.id), ...setsOf(t.id).map(s => esc(s.name))].filter(Boolean).join(' · '))).join('')
       : `<li class="empty mut">${esc(view.empty)}</li>`);
   }
+}
+
+const ordHTML = (n, total) => `<div class="ord"><button class="lnk" data-act="set-up" data-fk="o-u"${n ? '' : ' disabled'}>Move up</button><button class="lnk" data-act="set-down" data-fk="o-d"${n < total - 1 ? '' : ' disabled'}>Move down</button><button class="lnk" data-act="set-rm" data-fk="o-x">Remove</button></div>`;
+/* ---------- playlists: final crates that follow the day's music frame, shown like crates, with lettered blocks for sections ---------- */
+const WED_FRAME = [['Prelude', '2:30–3:00'], ['Processional', '3:00'], ['Handfasting', '3:00–3:20'], ['Recessional', '~3:20'], ['Cocktail hour', '3:30–4:30'], ['Dinner', '4:30–6:30'],
+  ['Celebration arrives', '6:30–7:45'], ['First dance', '~7:45'], ['Sunset & dessert', '8:00–8:30'], ['Dancing', '8:30–10:45'], ['Last dance', '10:45'], ['Farewell', '11:00']].map(([g, time]) => ({g, time}));
+const playlists = () => setList().filter(s => s.frame);
+const blkLabel = (b, i) => b.g === ADDED ? b.g : `${String.fromCharCode(65 + i)} — ${b.g}`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function plStats(s) { const items = setOrder(s); return {items, dur: items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0), heard: items.filter(i => mk(S.me, i.tid).l).length}; }
+function drawPlaylists() {
+  ensure('playlists', `<div class="head"><h1>Playlists</h1><p class="sm mut" id="p-sub"></p><div class="acts"><button class="btn" data-act="pl-new" data-fk="pn">+ New playlist</button></div></div><ul class="list" id="p-list"></ul>`);
+  if (S.loading) return setHTML($('#p-list'), `<li class="empty mut">Connecting…</li>`);
+  const pl = playlists();
+  $('#p-sub').textContent = pl.length ? `${plural(pl.length, 'playlist')} for the day, each split into the frame’s blocks.` : '';
+  setHTML($('#p-list'), pl.length ? pl.map(s => { const {items, dur, heard} = plStats(s), n = items.length;
+    return `<li><a class="row" href="#playlist-${encodeURIComponent(s.id)}"><span class="g"><span class="cn">${esc(s.name)}</span><span class="sm mut">${[esc(s.about), plural(n, 'track'), dur ? fmtLong(dur) : '', `${heard}/${n} heard`].filter(Boolean).join(' · ')}</span><span class="bar"><i style="width:${n ? Math.round(heard / n * 100) : 0}%"></i></span></span></a></li>`; }).join('')
+    : `<li class="empty mut">No playlists yet.</li>`);
+}
+function drawPlaylist(s) {
+  ensure('playlist:' + s.id, `<div class="head"><h1 id="p-name"></h1><p class="sm" id="p-about"></p><p class="sm mut" id="p-sub"></p><div class="acts" id="p-acts"></div></div><nav class="chips jump" id="p-jump" aria-label="Jump to a block"></nav><ul class="list" id="p-tracks" data-list></ul>`);
+  const {items, dur, heard} = plStats(s), len = i => TI.get(i.tid).t.d || 0;
+  $('#p-name').textContent = s.name;
+  $('#p-about').textContent = s.about; $('#p-about').hidden = !s.about;
+  $('#p-sub').textContent = [plural(items.length, 'track'), dur ? fmtLong(dur) : '', `${heard}/${items.length} heard`].filter(Boolean).join(' · ');
+  setHTML($('#p-acts'), `<button class="btn pri" data-act="pl-play" data-fk="pp">${IC.play} Play</button>
+    <span class="seg" role="group" aria-label="How tracks play"><button data-act="pmode" data-m="audition" data-fk="pm-a" aria-pressed="${S.playMode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pm-f" aria-pressed="${S.playMode === 'full'}">Full</button></span>
+    <button class="btn" data-act="pl-rename" data-fk="pr">Rename</button><button class="btn" data-act="pl-del" data-fk="pd">Delete</button>`);
+  const gs = blockGroups(s, items); let n = 0;
+  setHTML($('#p-jump'), gs.map((b, i) => `<button class="chip" data-act="jump" data-i="${i}" data-fk="pj${i}">${esc(b.g === ADDED ? b.g : String.fromCharCode(65 + i) + ' ' + b.g)}</button>`).join(''));
+  setHTML($('#p-tracks'), gs.map((b, i) => { const d = b.items.reduce((a, x) => a + len(x), 0);
+    return `<li class="sec blk" id="sec-${i}"><span>${esc(blkLabel(b, i))}</span><span class="mut">${[b.time, b.items.length ? plural(b.items.length, 'track') : 'nothing yet', d ? fmtLong(d) : ''].filter(Boolean).map(esc).join(' · ')}</span></li>` +
+      b.items.map(x => { const t = TI.get(x.tid).t; return rowHTML(t, `${n + 1} · ${esc(t.a)}`, ordHTML(n++, items.length)); }).join(''); }).join(''));
 }
 
 /* ---------- manage: switch crates and tracks on or off for everyone. The password keeps the page out of the way; it is not security, since the page's code is public ---------- */
@@ -1029,7 +1063,7 @@ function openMenu() {
 }
 function drawAddTo() {
   const e = TI.get(P.id); if (!e) return; $('#at-track').textContent = tname(e.t);
-  $('#at-list').innerHTML = setList().map(s => `<label class="mi"><span>${esc(s.name)}</span><input type="checkbox" data-set="${esc(s.id)}" id="at-${esc(s.id)}"${s.items[P.id] ? ' checked' : ''}></label>`).join('');
+  $('#at-list').innerHTML = setList().map(s => `<label class="mi"><span>${esc(s.name)}${s.frame ? ' <span class="sm">playlist, goes under Added later</span>' : ''}</span><input type="checkbox" data-set="${esc(s.id)}" id="at-${esc(s.id)}"${s.items[P.id] ? ' checked' : ''}></label>`).join('');
 }
 
 /* ---------- shared database connection (Firebase Firestore, optional) ---------- */
@@ -1116,6 +1150,7 @@ function playUnheard() {
   const un = c.tracks.filter(t => !mk(S.me, t.id).l), q = un.map(t => t.id).filter(playable);
   if (q.length) { if (S.shuffle) { const m = mixIds(q); select(m[0], m, true, true); P.base = q; } else select(q[0], q, true); } else toast(un.length ? 'Nothing unheard here has a file or a link yet.' : 'You have heard everything in this crate.', un.length ? 'warn' : '');
 }
+const curSid = () => S.tab === 'playlists' ? S.plId : S.setId;   // the final crate or playlist on screen
 const ACT = {
   pick: (el, t) => { if (t === P.id && P.mode) toggle(); else select(t, listIds(el)); },
   toggle, prev: prevTap, next: () => advance(false), keep: keepListening,
@@ -1165,9 +1200,15 @@ const ACT = {
   'dlg-close': el => el.closest('dialog')?.close(),
   jump: el => { const s = $('#sec-' + el.dataset.i); if (s) { s.scrollIntoView({block: 'start'}); s.setAttribute('tabindex', '-1'); s.focus({preventScroll: true}); } },
   'adm-lock': () => { try { sessionStorage.removeItem(ADM_KEY); } catch {} render(); },
-  'set-rm': (el, t) => removeFromSet(S.setId, t),
-  'set-up': (el, t) => { const s = setList().find(s => s.id === S.setId); if (s) moveFramed(s, t, -1); },
-  'set-down': (el, t) => { const s = setList().find(s => s.id === S.setId); if (s) moveFramed(s, t, 1); },
+  'set-rm': (el, t) => removeFromSet(curSid(), t),
+  'set-up': (el, t) => { const s = setList().find(s => s.id === curSid()); if (s) moveFramed(s, t, -1); },
+  'set-down': (el, t) => { const s = setList().find(s => s.id === curSid()); if (s) moveFramed(s, t, 1); },
+  'pl-play': () => { const s = playlists().find(x => x.id === S.plId); if (!s) return; const q = setOrder(s).map(i => i.tid).filter(playable);
+    if (q.length) select(q[0], q); else toast('Nothing here has a file or a link yet.', 'warn'); },
+  'pl-new': async () => { const n = await askText('New playlist', 'Playlist ' + (playlists().length + 1), 'Create'); if (!n) return;
+    const sid = rid('s'), max = Math.max(0, ...setList().map(s => s.pos)); commit('sets/' + sid, 'set', {name: n, pos: max + 1, items: {}, at: Date.now(), frame: WED_FRAME}); location.hash = '#playlist-' + encodeURIComponent(sid); },
+  'pl-rename': async () => { const id = S.plId, s = S.data.sets[id], n = s && await askText('Rename', s.name); if (n && n !== s.name) commit('sets/' + id, 'patch', {name: n}); },
+  'pl-del': async () => { const id = S.plId, s = S.data.sets[id]; if (s && await confirmDlg('Delete this playlist?', `“${s.name}” is deleted for everyone. The tracks stay in their crates.`, 'Delete')) { commit('sets/' + id, 'delete'); location.hash = '#playlists'; } },
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
@@ -1217,7 +1258,8 @@ document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preve
 function route() {
   const h = location.hash; saveNote(); saveNow('gnote-mine');
   if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
-  else { S.tab = h === '#starred' ? 'starred' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; }
+  else if (h.startsWith('#playlist-')) { S.tab = 'playlists'; S.plId = decodeURIComponent(h.slice(10)); S.crateId = null; }
+  else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
   window.scrollTo(0, 0); render();
 }
 window.addEventListener('hashchange', route);
