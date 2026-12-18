@@ -41,16 +41,16 @@ p{margin:0}
 
 #top{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:stretch;border-bottom:3px solid var(--fg);padding-top:env(safe-area-inset-top);min-height:52px}
 #lead{flex:1;display:flex;min-width:0}
-#lead .bk{width:50px;flex:none;display:grid;place-items:center;text-decoration:none;font-weight:900;font-size:34px;line-height:1;padding-bottom:4px;border-right:2px solid var(--fg)}
-#navb{flex:1;display:flex;align-items:center;gap:10px;padding:0 16px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;min-width:0;text-align:left}
-#navb .t{overflow:hidden;text-overflow:ellipsis;min-width:0} #navb .cv{flex:none;font-size:11px}
+#lead .bk{width:46px;flex:none;display:grid;place-items:center;text-decoration:none;font-weight:900;font-size:46px;line-height:1;padding-bottom:6px;border-right:2px solid var(--fg)}
+#navb{flex:1;display:flex;align-items:center;gap:8px;padding:0 12px;font-weight:900;font-size:21px;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;min-width:0;text-align:left}
+#navb .t{overflow:hidden;text-overflow:ellipsis;min-width:0} #navb .cv{flex:none;font-size:14px}
 #navb.open{background:var(--fg);color:var(--bg)}
 @media (max-width:359px){#navb{padding:0 10px} #who.wide{padding:0 8px}}
 #navpop{position:fixed;inset:var(--toph,55px) auto auto 0;margin:0;padding:0;width:min(320px,100vw);border:3px solid var(--fg);border-top:0;background:var(--bg);color:var(--fg)}
-#navpop a{display:flex;align-items:center;min-height:56px;padding:0 16px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;text-decoration:none;border-top:2px solid var(--fg)}
+#navpop a{display:flex;align-items:center;min-height:60px;padding:0 16px;font-weight:900;font-size:21px;text-transform:uppercase;letter-spacing:.02em;text-decoration:none;border-top:2px solid var(--fg)}
 #navpop a:first-child{border-top:0}
 #navpop a[aria-current]{background:var(--fg);color:var(--bg)}
-.icb{width:50px;min-height:52px;display:grid;place-items:center;flex:none;border-left:2px solid var(--fg)}
+.icb{width:46px;min-height:52px;display:grid;place-items:center;flex:none;border-left:2px solid var(--fg)}
 #sync i{width:20px;height:20px;background:var(--fg);border:3px solid var(--fg);display:block}
 #sync[data-s="saving"] i{background:linear-gradient(90deg,var(--fg) 50%,var(--bg) 50%)}
 #sync[data-s="warn"] i{background:var(--warn);border-color:var(--warn)}
@@ -186,7 +186,7 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 #p-find{font-weight:800;font-size:13px;text-transform:uppercase;text-decoration:underline;padding:10px 0;white-space:nowrap}
 #notesb svg.ic,#menub svg.ic{width:28px;height:28px}
 #notesb[aria-current]{background:var(--fg);color:var(--bg)}
-@media (max-width:359px){.icb{width:44px}}
+@media (max-width:359px){.icb{width:42px} #lead .bk{width:40px}}
 .nl .row{align-items:flex-start}
 .nt{font-weight:800;font-size:17px;overflow-wrap:anywhere}
 .pv{font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
@@ -527,6 +527,11 @@ function setHTML(el, html) {
 const main = $('#main');
 function ensure(key, html) { if (main.dataset.k === key) return false; main.dataset.k = key; main.innerHTML = html; return true; }
 let navOpen = false;
+function fitNav() {   // the label is big, and shrinks only as far as it must to fit beside the back arrow and icons
+  const t = $('#navb .t'), k = t && t.textContent + '|' + innerWidth; if (!t || t._fit === k) return; t._fit = k; let px = 21; t.style.fontSize = '';
+  while (px > 15 && t.scrollWidth > t.clientWidth + 1) t.style.fontSize = --px + 'px';
+}
+addEventListener('resize', fitNav);
 const navMark = () => { const b = $('#navb'); if (b) { b.classList.toggle('open', navOpen); b.setAttribute('aria-expanded', navOpen); } };   // set in place, so the button stays the popover's invoker
 function draw() {
   reindex();
@@ -540,7 +545,7 @@ function draw() {
   if (S.tab === 'notes') $('#notesb').setAttribute('aria-current', 'page'); else $('#notesb').removeAttribute('aria-current');
   setHTML($('#lead'), (back ? `<a class="bk" href="${back[0]}" aria-label="Back to ${back[1]}">‹</a>` : '') +
     `<button id="navb" popovertarget="navpop" aria-haspopup="true" data-fk="navb" aria-label="${esc(here)}. Go to Crates, Playlists or Likes"><span class="t">${esc(here)}</span><span class="cv" aria-hidden="true">▼</span></button>`);
-  navMark();
+  navMark(); fitNav();
   const on = S.tab === 'crates' ? 'crates' : S.tab === 'playlists' ? 'playlists' : S.tab === 'starred' ? 'starred' : '';
   setHTML($('#navpop'), [['crates', 'Crates'], ['playlists', 'Playlists'], ['starred', 'Likes']].map(([k, l]) => `<a href="#${k}"${on === k ? ' aria-current="page"' : ''}>${l}</a>`).join(''));
   const me = LS.find(l => l.id === S.me);
