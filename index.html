@@ -41,11 +41,15 @@ p{margin:0}
 
 #top{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:stretch;border-bottom:3px solid var(--fg);padding-top:env(safe-area-inset-top);min-height:52px}
 #lead{flex:1;display:flex;min-width:0}
-#lead a{flex:1;display:flex;align-items:center;padding:0 16px;text-decoration:none;font-weight:800;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:479px){#lead a{padding:0 6px;flex:1 1 auto;justify-content:center;letter-spacing:0;font-size:13px}}
-@media (max-width:359px){#lead a{padding:0 4px;font-size:12px} #who.wide{padding:0 8px}}
-#lead a+a{border-left:2px solid var(--fg)}
-#lead a[aria-current]{background:var(--fg);color:var(--bg)}
+#lead .bk{width:50px;flex:none;display:grid;place-items:center;text-decoration:none;font-weight:900;font-size:24px;border-right:2px solid var(--fg)}
+#navb{flex:1;display:flex;align-items:center;gap:10px;padding:0 16px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;min-width:0;text-align:left}
+#navb .t{overflow:hidden;text-overflow:ellipsis;min-width:0} #navb .cv{flex:none;font-size:11px}
+#navb.open{background:var(--fg);color:var(--bg)}
+@media (max-width:359px){#navb{padding:0 10px} #who.wide{padding:0 8px}}
+#navpop{position:fixed;inset:var(--toph,55px) auto auto 0;margin:0;padding:0;width:min(320px,100vw);border:3px solid var(--fg);border-top:0;background:var(--bg);color:var(--fg)}
+#navpop a{display:flex;align-items:center;min-height:56px;padding:0 16px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;text-decoration:none;border-top:2px solid var(--fg)}
+#navpop a:first-child{border-top:0}
+#navpop a[aria-current]{background:var(--fg);color:var(--bg)}
 .icb{width:50px;min-height:52px;display:grid;place-items:center;flex:none;border-left:2px solid var(--fg)}
 #sync i{width:13px;height:13px;background:var(--fg);border:2px solid var(--fg);display:block}
 #sync[data-s="saving"] i{background:linear-gradient(90deg,var(--fg) 50%,var(--bg) 50%)}
@@ -195,6 +199,7 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 </div></footer>
 <audio id="au" preload="auto"></audio>
 
+<div id="navpop" popover aria-label="Go to"></div>
 <dialog id="d-menu" closedby="any" aria-label="Menu"><div class="dlg menu" id="menu-body"></div></dialog>
 
 <dialog id="d-who" closedby="any" aria-labelledby="who-t"><div class="dlg">
@@ -494,12 +499,21 @@ function setHTML(el, html) {
 }
 const main = $('#main');
 function ensure(key, html) { if (main.dataset.k === key) return false; main.dataset.k = key; main.innerHTML = html; return true; }
+let navOpen = false;
+const navMark = () => { const b = $('#navb'); if (b) { b.classList.toggle('open', navOpen); b.setAttribute('aria-expanded', navOpen); } };   // set in place, so the button stays the popover's invoker
 function draw() {
   reindex();
   const c = S.tab === 'crates' && S.crateId ? crateList().find(x => x.id === S.crateId) : null;
   const pl = S.tab === 'playlists' && S.plId ? setList().find(x => x.id === S.plId && x.frame) : null;
   const deep = c || S.tab === 'admin' || S.tab === 'notes';   // inside a crate or Manage crates, Crates is the way back; inside a playlist, Playlists is; Likes is always one tap away
-  setHTML($('#lead'), `<a href="#crates"${deep ? ' class="back"' : S.tab === 'crates' ? ' aria-current="page"' : ''}>${deep ? '‹ Crates' : 'Crates'}</a><a href="#playlists"${pl ? ' class="back"' : S.tab === 'playlists' ? ' aria-current="page"' : ''}>${pl ? '‹ Playlists' : 'Playlists'}</a><a href="#starred"${S.tab === 'starred' ? ' aria-current="page"' : ''}>Likes</a>`);
+  // one dropdown for Crates, Playlists and Likes; inside a crate or playlist a back arrow sits beside it and the button names where you are
+  const here = c ? c.name : pl ? pl.name : {crates: 'Crates', playlists: 'Playlists', starred: 'Likes', admin: 'Manage crates', notes: 'Notes'}[S.tab] || 'Crates';
+  const back = deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : null;
+  setHTML($('#lead'), (back ? `<a class="bk" href="${back[0]}" aria-label="Back to ${back[1]}">‹</a>` : '') +
+    `<button id="navb" popovertarget="navpop" aria-haspopup="true" data-fk="navb" aria-label="${esc(here)}. Go to Crates, Playlists or Likes"><span class="t">${esc(here)}</span><span class="cv" aria-hidden="true">▼</span></button>`);
+  navMark();
+  const on = S.tab === 'crates' ? 'crates' : S.tab === 'playlists' ? 'playlists' : S.tab === 'starred' ? 'starred' : '';
+  setHTML($('#navpop'), [['crates', 'Crates'], ['playlists', 'Playlists'], ['starred', 'Likes']].map(([k, l]) => `<a href="#${k}"${on === k ? ' aria-current="page"' : ''}>${l}</a>`).join(''));
   const me = LS.find(l => l.id === S.me);
   setHTML($('#who'), `<span>${me ? esc([...me.name][0].toUpperCase()) : 'Who?'}</span>`);
   $('#who').classList.toggle('wide', !me);
@@ -1256,13 +1270,15 @@ document.addEventListener('dragover', e => { if (fileDrag(e)) { e.preventDefault
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#dropveil').hidden = true; });
 document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; const list = [...e.dataTransfer.files].find(f => /\.csv$/i.test(f.name)); if (list) return importList(await list.text()); ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
 function route() {
-  const h = location.hash; saveNote(); saveNow('gnote-mine');
+  const h = location.hash; saveNote(); saveNow('gnote-mine'); if (navOpen) try { $('#navpop').hidePopover(); } catch {}
   if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
   else if (h.startsWith('#playlist-')) { S.tab = 'playlists'; S.plId = decodeURIComponent(h.slice(10)); S.crateId = null; }
   else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
   window.scrollTo(0, 0); render();
 }
 window.addEventListener('hashchange', route);
+$('#navpop').addEventListener('toggle', e => { navOpen = e.newState === 'open'; navMark(); });
+$('#navpop').addEventListener('click', e => { if (e.target.closest('a[aria-current]')) $('#navpop').hidePopover(); });   // the page you're on: just close
 
 /* ---------- boot ---------- */
 async function start() {
