@@ -184,12 +184,32 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 #yt.off{position:absolute;left:0;bottom:0;width:200px;height:200px;max-height:none;border:0;opacity:0;pointer-events:none;clip-path:inset(50%)}
 #yt iframe{width:100%;height:100%;display:block;border:0}
 #p-find{font-weight:800;font-size:13px;text-transform:uppercase;text-decoration:underline;padding:10px 0;white-space:nowrap}
+#notesb svg.ic{width:20px;height:20px}
+#notesb[aria-current]{background:var(--fg);color:var(--bg)}
+@media (max-width:359px){.icb{width:44px}}
+.nl .row{align-items:flex-start}
+.nt{font-weight:800;font-size:17px;overflow-wrap:anywhere}
+.pv{font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.by{flex:none;width:28px;height:28px;display:grid;place-items:center;font:900 14px var(--mono);color:var(--k);border:2px solid var(--k);margin-top:2px}
+.tag{font:700 11px var(--mono);text-transform:uppercase;border:1px solid currentColor;padding:1px 5px;white-space:nowrap}
+.kseg{display:flex} .kseg button{flex:1 1 auto;padding:8px 6px}
+#ne-about{border-bottom:1px solid var(--fg)} #ne-about:empty{display:none}
+#ne-about .pad{padding:12px 16px;display:grid;gap:8px}
+#ne-about .list{border-top:1px solid var(--fg)}
+#ne-body{display:block;border:0;min-height:45vh;padding:16px;font-size:17px;line-height:1.5;resize:vertical}
+#ne-body:focus{outline:3px solid var(--fg);outline-offset:-3px}
+.rd{padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.5;min-height:30vh}
+.lks{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 16px} .lks:empty{display:none}
+.lk{border:2px solid var(--fg);padding:8px 12px;font-weight:800;font-size:13px;text-transform:uppercase;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;gap:6px;max-width:100%;overflow-wrap:anywhere;text-align:left}
+.lk.in{background:var(--fg);color:var(--bg)}
+select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg);padding:11px 12px;font:inherit;font-size:16px;border-radius:0}
 </style>
 </head>
 <body>
 <header id="top">
   <nav id="lead" aria-label="Views"></nav>
   <button class="icb" id="sync" data-act="sync" data-s="local"><i></i><span class="sr" id="sync-t"></span></button>
+  <a class="icb" id="notesb" href="#notes" aria-label="Notes" title="Notes"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M3 1h7.5L13 3.5V15H3zm1.6 1.6v10.8h6.8V4.2H9V2.6zM6 6.5h4V8H6zm0 3h4V11H6z"/></svg></a>
   <button class="icb" id="who" data-act="who" aria-label="Switch listener"></button>
   <button class="icb" data-act="menu" aria-label="Menu"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="2.5" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="13.5" cy="8" r="1.6"/></svg></button>
 </header>
@@ -239,8 +259,8 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 <dialog id="d-note" closedby="any" aria-labelledby="nt-t"><div class="dlg">
   <h2 id="nt-t"></h2><p class="sm mut" id="nt-sub"></p>
   <label class="sm mut" for="nt-in">My note on this track</label><textarea id="nt-in" maxlength="2000" placeholder="Where it fits, what to skip, who it’s for…"></textarea>
-  <div id="nt-o"></div>
-  <div class="acts"><button class="btn pri" type="button" data-act="dlg-close">Done</button></div>
+  <div id="nt-o"></div><div id="nt-docs"></div>
+  <div class="acts"><button class="btn" type="button" data-act="nt-newdoc">New note in Notes</button><button class="btn pri" type="button" data-act="dlg-close">Done</button></div>
 </div></dialog>
 <dialog id="d-text" closedby="any" aria-labelledby="tx-t"><form class="dlg" id="tx-form">
   <h2 id="tx-t"></h2>
@@ -303,12 +323,13 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 
 /* ---------- state ---------- */
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
-  data: {crates: {}, listeners: {}, marks: {}, sets: {}}, me: null,
+  data: {crates: {}, listeners: {}, marks: {}, sets: {}, notes: {}}, me: null,
+  noteId: null, nk: 'all', nq: '', neq: '', nw: ls.get('ca:nw') || 'me',   // Notes: the note open, kind filter, search, song search in a note, whose notes
   tab: 'crates', crateId: null, plId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
   audLen: +(ls.get('ca:audLen') || 30), shuffle: ls.get('ca:shuffle') === '1', auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
 const Files = new Map();            // track id -> File (this device only)
 const NOMARK = Object.freeze({});
-let TI = new Map(), LS = [], CONN = null, HASY = false, VIS = new Set();   // VIS: tracks switched on, in crates switched on
+let TI = new Map(), LS = [], CONN = null, HASY = false, VIS = new Set(), NTIDS = new Set(), YTI = new Map();   // NTIDS: songs that notes in Notes are about; YTI: YouTube id -> track   // VIS: tracks switched on, in crates switched on
 const WHO = [['lt', 'T'], ['lm', 'M']];   // the two listeners; anyone added before stays listed
 const isWho = id => WHO.some(w => w[0] === id);
 
@@ -419,8 +440,9 @@ function effTracks(c) {   // the track list with the crate's own maps applied: x
 }
 function reindex() {
   TI = new Map(); VIS = new Set(); const cr = S.data.crates;
-  HASY = false;
-  for (const c in cr) for (const t of effTracks(cr[c])) { TI.set(t.id, {c, t}); if (cr[c].off || t.x) continue; VIS.add(t.id); if (t.y) HASY = true; }
+  HASY = false; YTI = new Map(); NTIDS = new Set();
+  for (const c in cr) for (const t of effTracks(cr[c])) { TI.set(t.id, {c, t}); if (cr[c].off || t.x) continue; VIS.add(t.id); if (t.y) HASY = true; const y = ytOf(t); if (y && !YTI.has(y)) YTI.set(y, t.id); }
+  for (const n of Object.values(S.data.notes || {})) if (n && n.tid) NTIDS.add(n.tid);
   const L0 = Object.fromEntries(WHO.map(([id, name], i) => [id, {name, at: i}])); for (const id in S.data.listeners) L0[id] = {...L0[id], ...S.data.listeners[id]};
   LS = Object.entries(L0).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.at - b.at || natcmp(a.id, b.id));
   let k = 0; for (const l of LS) l.color = l.id === S.me ? 'currentColor' : `var(--l${k++ % 4})`;
@@ -430,7 +452,7 @@ const crateList = () => allCrates().filter(c => !c.off).map(c => ({...c, tracks:
 const mk = (lid, tid) => { const e = TI.get(tid); return (e && lid && S.data.marks[lid]?.[e.c]?.m?.[tid]) || NOMARK; };
 const cmark = (lid, cid) => (lid && S.data.marks[lid]?.[cid]) || NOMARK;
 const noteOf = (lid, tid) => String(mk(lid, tid).n || '').trim();
-const hasNote = tid => LS.some(l => noteOf(l.id, tid));
+const hasNote = tid => NTIDS.has(tid) || LS.some(l => noteOf(l.id, tid));
 const whoName = l => l.id === S.me ? 'You' : l.name;
 const notesHTML = (list, get) => list.map(l => { const n = String(get(l) || '').trim(); return n ? `<p class="on-note" style="--k:${l.color}"><b>${esc(whoName(l))}</b>${esc(n)}</p>` : ''; }).join('');
 const setList = () => Object.entries(S.data.sets).map(([id, s]) => ({id, name: String(s.name || 'Crate'), pos: s.pos || 0, items: s.items || {}, about: String(s.about || ''), frame: Array.isArray(s.frame) ? s.frame.filter(b => b && b.g) : null})).sort((a, b) => a.pos - b.pos || natcmp(a.id, b.id));
@@ -510,10 +532,12 @@ function draw() {
   reindex();
   const c = S.tab === 'crates' && S.crateId ? crateList().find(x => x.id === S.crateId) : null;
   const pl = S.tab === 'playlists' && S.plId ? setList().find(x => x.id === S.plId && x.frame) : null;
-  const deep = c || S.tab === 'admin' || S.tab === 'notes';   // inside a crate or Manage crates, Crates is the way back; inside a playlist, Playlists is; Likes is always one tap away
+  const ned = S.tab === 'notes' && S.noteId;
+  const deep = c || S.tab === 'admin' || (S.tab === 'notes' && !ned);   // inside a crate, Notes or Manage crates, Crates is the way back; inside a playlist, Playlists is; inside a note, Notes is
   // one dropdown for Crates, Playlists and Likes; inside a crate or playlist a back arrow sits beside it and the button names where you are
-  const here = c ? c.name : pl ? pl.name : {crates: 'Crates', playlists: 'Playlists', starred: 'Likes', admin: 'Manage crates', notes: 'Notes'}[S.tab] || 'Crates';
-  const back = deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : null;
+  const here = c ? c.name : pl ? pl.name : ned ? 'Note' : {crates: 'Crates', playlists: 'Playlists', starred: 'Likes', admin: 'Manage crates', notes: 'Notes'}[S.tab] || 'Crates';
+  const back = deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : ned ? ['#notes', 'Notes'] : null;
+  if (S.tab === 'notes') $('#notesb').setAttribute('aria-current', 'page'); else $('#notesb').removeAttribute('aria-current');
   setHTML($('#lead'), (back ? `<a class="bk" href="${back[0]}" aria-label="Back to ${back[1]}">‹</a>` : '') +
     `<button id="navb" popovertarget="navpop" aria-haspopup="true" data-fk="navb" aria-label="${esc(here)}. Go to Crates, Playlists or Likes"><span class="t">${esc(here)}</span><span class="cv" aria-hidden="true">▼</span></button>`);
   navMark();
@@ -524,7 +548,7 @@ function draw() {
   $('#who').classList.toggle('wide', !me);
   $('#who').setAttribute('aria-label', me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
   drawSync(); drawBanner();
-  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'notes') drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (c) drawCrate(c); else drawCrates();
+  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'notes') ned ? drawNoteEd() : drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (c) drawCrate(c); else drawCrates();
   drawPlayer();
 }
 function syncState() {
@@ -607,8 +631,9 @@ let noteTimer = 0, noteTid = null;
 const NT = {};   // general and song notes: save shortly after typing stops, and when leaving the box
 const NSAVE = {
   'gnote-mine': () => { const el = $('#gnote-mine'); if (!el || !S.me) return; const v = el.value; if (v === (S.data.listeners[S.me]?.note || '')) return;
-    const w = WHO.findIndex(x => x[0] === S.me); commit('listeners/' + S.me, 'patch', S.data.listeners[S.me]?.name || w < 0 ? {note: v} : {name: WHO[w][1], at: w, note: v}); },
-  'nt-in': () => { const el = $('#nt-in'); if (!el || !noteTid || !S.me || !TI.has(noteTid)) return; const v = el.value; if (v === (mk(S.me, noteTid).n || '')) return; setMark(noteTid, {n: v}); },
+    const w = WHO.findIndex(x => x[0] === S.me); commit('listeners/' + S.me, 'patch', S.data.listeners[S.me]?.name || w < 0 ? {note: v, nup: Date.now()} : {name: WHO[w][1], at: w, note: v, nup: Date.now()}); },
+  'nt-in': () => { const el = $('#nt-in'); if (!el || !noteTid || !S.me || !TI.has(noteTid)) return; const v = el.value; if (v === (mk(S.me, noteTid).n || '')) return; setMark(noteTid, {n: v, nup: Date.now()}); },
+  'ne-body': () => { const el = $('#ne-body'), n = NE.last; if (!el || !n || !S.me || n.by !== S.me || el.value === n.body) return; saveNoteBody(n, el.value); },
 };
 function saveNow(id) { clearTimeout(NT[id]); NT[id] = 0; NSAVE[id]?.(); }
 function openNote(tid) {
@@ -620,24 +645,150 @@ function drawNoteDlg() {   // the other person's note updates live while the box
   if (!$('#d-note').open || !noteTid) return;
   const ta = $('#nt-in'), mine = mk(S.me, noteTid).n || ''; if (document.activeElement !== ta && !NT['nt-in'] && ta.value !== mine) ta.value = mine;
   setHTML($('#nt-o'), notesHTML(LS.filter(l => l.id !== S.me), l => noteOf(l.id, noteTid)));
+  const docs = allNotes().filter(n => !n.legacy && n.tid === noteTid);
+  setHTML($('#nt-docs'), docs.length ? `<p class="sm" style="margin-top:6px">In Notes</p>` + docs.map(n => { const l = LS.find(x => x.id === n.by);
+    return `<a class="mi" href="#note-${encodeURIComponent(n.id)}" data-act="dlg-close"><span>${esc(noteTitle(n))}</span><span class="sm">${esc(l ? whoName(l) : '')} ›</span></a>`; }).join('') : '');
+}
+/* ---------- Notes: each person's own running notes, like a notes app ----------
+   notes/{id} = {by, kind, body, tid?, cid?, st?, at, up}. The notes kept before (a general note, a note on each song from the player, a note on each crate)
+   show in the same list and open in the same page, but stay where they were saved: ids n:<doc>, g:<listener>, s:<listener>:<track>, c:<listener>:<crate> */
+const NK = [['note', 'Note', 'Notes'], ['suggest', 'Suggestion', 'Suggestions'], ['song', 'On a song', 'On songs'], ['crate', 'On a crate', 'On crates']];
+const kindName = k => (NK.find(x => x[0] === k) || NK[0])[1];
+const NST = [['', 'New'], ['added', 'Added'], ['passed', 'Passed']];   // where a song suggestion stands
+const NE = {last: null};   // the note on screen, as last drawn
+function allNotes() {
+  const out = [];
+  for (const [id, n] of Object.entries(S.data.notes || {})) if (n && n.by) out.push({id: 'n:' + id, by: n.by, kind: NK.some(k => k[0] === n.kind) ? n.kind : 'note', body: String(n.body || ''), tid: n.tid || '', cid: n.cid || '', st: n.st || '', at: n.up || n.at || 0});
+  for (const l of LS) {
+    const L = S.data.listeners[l.id], g = String(L?.note || '');
+    if (g.trim()) out.push({id: 'g:' + l.id, by: l.id, kind: 'note', body: g, at: L.nup || 0, legacy: 1});
+    for (const [cid, cm] of Object.entries(S.data.marks[l.id] || {})) {
+      if (!cm || !S.data.crates[cid]) continue;
+      if (String(cm.note || '').trim()) out.push({id: `c:${l.id}:${cid}`, by: l.id, kind: 'crate', cid, body: String(cm.note), at: cm.nup || 0, legacy: 1});
+      for (const [tid, m] of Object.entries(cm.m || {})) if (m && String(m.n || '').trim() && TI.has(tid)) out.push({id: `s:${l.id}:${tid}`, by: l.id, kind: 'song', tid, body: String(m.n), at: m.nup || 0, legacy: 1});
+    }
+  }
+  return out.sort((a, b) => b.at - a.at || natcmp(a.id, b.id));
+}
+const findNote = id => allNotes().find(n => n.id === id) || null;
+const URL_RE = /\bhttps?:\/\/[^\s<>"]+/gi;
+const trimUrl = u => u.replace(/[.,;:!?)\]}'"’”]+$/, '');
+const urlsIn = s => [...new Set((String(s || '').match(URL_RE) || []).map(trimUrl))];
+function linkSrc(u) {   // a name for where a link goes
+  let h; try { h = new URL(u).hostname.toLowerCase().replace(/^(www|m)\./, ''); } catch { return ''; }
+  if (/(^|\.)youtube\.com$|^youtu\.be$/.test(h)) return 'YouTube';
+  if (/(^|\.)spotify\.(com|link)$|^spoti\.fi$/.test(h)) return 'Spotify';
+  if (/(^|\.)bandcamp\.com$/.test(h)) return 'Bandcamp';
+  if (/(^|\.)music\.apple\.com$/.test(h)) return 'Apple Music';
+  if (/(^|\.)soundcloud\.com$|^on\.soundcloud\.com$/.test(h)) return 'SoundCloud';
+  if (/(^|\.)tidal\.com$/.test(h)) return 'Tidal';
+  if (/(^|\.)discogs\.com$/.test(h)) return 'Discogs';
+  return h;
+}
+const aboutName = n => n.kind === 'song' && n.tid ? (TI.get(n.tid) ? tname(TI.get(n.tid).t) : 'a song no longer in a crate') : n.kind === 'crate' && n.cid ? String(S.data.crates[n.cid]?.name || 'a removed crate') : '';
+const bodyLines = n => n.body.split('\n').map(x => x.replace(URL_RE, '').trim()).filter(Boolean);
+function noteTitle(n) {   // like a notes app: the first line is the title
+  const f = bodyLines(n)[0]; if (f) return f.length > 90 ? f.slice(0, 88) + '…' : f;
+  const a = aboutName(n); if (a) return a;
+  const u = urlsIn(n.body)[0]; return u ? linkSrc(u) + ' link' : 'New note';
+}
+function notePreview(n) {   // the lines after the title, with each link read as where it goes
+  const raw = n.body.split('\n'), ti = raw.findIndex(x => x.replace(URL_RE, '').trim());
+  return raw.filter((x, i) => i !== ti).map(x => x.replace(URL_RE, u => { const t = trimUrl(u); return linkSrc(t) + u.slice(t.length); }).trim()).filter(Boolean).join(' ').slice(0, 160);
+}
+function when(ms) {
+  if (!ms) return ''; const d = new Date(ms), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  return d.toLocaleDateString([], d.getFullYear() === now.getFullYear() ? {month: 'short', day: 'numeric'} : {month: 'short', day: 'numeric', year: 'numeric'});
+}
+function linkChips(text) {   // a button for each link; a YouTube link that is already in a crate says so and plays here
+  return urlsIn(text).map(u => { const src = linkSrc(u); if (!src) return '';
+    const y = src === 'YouTube' ? ytId(u) : '', tid = y && YTI.get(y), e = tid && TI.get(tid);
+    return `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(src)} ↗</a>` +
+      (e ? `<button class="lk in" data-act="ne-play" data-tid="${esc(tid)}">${IC.play} Already in ${esc(S.data.crates[e.c]?.name || 'a crate')}</button>` : ''); }).join('');
+}
+function linkify(text) {   // someone else's note, read only, with its links clickable
+  let out = '', last = 0;
+  for (const m of String(text).matchAll(URL_RE)) { const u = trimUrl(m[0]); out += esc(text.slice(last, m.index)) + `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`; last = m.index + u.length; }
+  return out + esc(text.slice(last));
+}
+function whoseOpts() {
+  const others = LS.filter(l => l.id !== S.me).map(l => [l.id, l.name]);
+  return [...(S.me ? [['me', 'Mine']] : []), ...others, ['all', LS.length > 2 ? 'Everyone' : 'Both']];
+}
+function newNote(kind, extra) {
+  if (!needMe()) return; const id = rid('n'), now = Date.now();
+  commit('notes/' + id, 'set', {by: S.me, kind, body: '', at: now, up: now, ...extra});
+  S.neNew = 'n:' + id; S.neq = ''; location.hash = '#note-' + encodeURIComponent('n:' + id);
+}
+function saveNoteBody(n, v) {
+  const now = Date.now(), p = n.id.split(':');
+  if (p[0] === 'n') { if (S.data.notes[p[1]]) commit('notes/' + p[1], 'patch', {body: v, up: now}); }
+  else if (p[0] === 'g') commit('listeners/' + p[1], 'patch', {note: v, nup: now});
+  else if (p[0] === 'c') commit(`marks/${p[1]}/crates/${p[2]}`, 'patch', {note: v, nup: now});
+  else if (p[0] === 's') { const e = TI.get(p[2]); if (e) commit(`marks/${p[1]}/crates/${e.c}`, 'patch', {m: {[p[2]]: {n: v, nup: now}}}); }
+  NE.last = {...n, body: v};
+}
+function dropIfEmpty(id) {   // like a notes app: a new note left blank goes away
+  if (!id || !id.startsWith('n:')) return; const d = S.data.notes[id.slice(2)];
+  if (d && d.by === S.me && !String(d.body || '').trim() && !d.tid && !d.cid) commit('notes/' + id.slice(2), 'delete');
 }
 function drawNotes() {
-  ensure('notes:' + S.me, `<div class="head"><h1>Notes</h1><p class="sm mut">General notes, plus every note on a song or a crate.</p></div>
-    <div class="notes" style="border-top:0"><label class="sm mut" for="gnote-mine">General notes</label><textarea id="gnote-mine" placeholder="Plans, the order of the night, things to ask the DJ…"></textarea><div id="g-o"></div></div>
-    <h2 class="sec">Song notes</h2><ul class="list" id="n-songs" data-list></ul><h2 class="sec">Crate notes</h2><div id="n-crates"></div>`);
-  const ta = $('#gnote-mine'), mine = S.data.listeners[S.me]?.note || '';
-  ta.disabled = !S.me; ta.placeholder = S.me ? 'Plans, the order of the night, things to ask the DJ…' : 'Choose who is listening to write notes.';
-  if (document.activeElement !== ta && !NT['gnote-mine'] && ta.value !== mine) ta.value = mine;
-  setHTML($('#g-o'), notesHTML(LS.filter(l => l.id !== S.me), l => S.data.listeners[l.id]?.note));
-  const cl = crateList(), songs = cl.flatMap(c => c.tracks.filter(t => hasNote(t.id)).map(t => ({t, c})));
-  setHTML($('#n-songs'), songs.length ? songs.map(({t, c}) => rowHTML(t, [esc(t.a), esc(c.name)].filter(Boolean).join(' · ')).replace(/<\/li>$/,
-    `<div class="rnotes">${notesHTML(LS, l => noteOf(l.id, t.id))}<div class="nrow"><button class="lnk" data-act="note-edit" data-t="${esc(t.id)}" data-fk="ne${esc(t.id)}">${noteOf(S.me, t.id) ? 'Edit my note' : 'Add my note'}</button></div></div></li>`)).join('')
-    : `<li class="empty mut">No song notes yet. While a track plays, press the note button in the player.</li>`);
-  const cn = cl.filter(c => LS.some(l => String(cmark(l.id, c.id).note || '').trim()));
-  setHTML($('#n-crates'), cn.length ? cn.map(c => `<div class="cnote"><a href="#crate-${encodeURIComponent(c.id)}">${esc(c.name)} ›</a>${notesHTML(LS, l => cmark(l.id, c.id).note)}</div>`).join('')
-    : `<p class="empty mut">No crate notes yet. Each crate has a notes box at the bottom of its page.</p>`);
+  ensure('notes:' + S.me, `<div class="head"><h1>Notes</h1><div class="acts" id="n-acts"></div></div>
+    <div class="srch"><input type="search" id="nq" enterkeyhint="search" autocomplete="off" aria-label="Search notes" placeholder="Search notes"></div>
+    <div class="chips" id="n-kinds" role="group" aria-label="Kind of note"></div><ul class="list nl" id="n-list"></ul>`);
+  const qi = $('#nq'); if (document.activeElement !== qi && qi.value !== S.nq) qi.value = S.nq;
+  const wo = whoseOpts(); if (!wo.some(w => w[0] === S.nw)) S.nw = S.me ? 'me' : 'all';
+  setHTML($('#n-acts'), `<button class="btn pri" data-act="nn-new" data-fk="nn-new">${IC.plus} New ${S.nk === 'all' ? 'note' : kindName(S.nk).toLowerCase()}</button>
+    <span class="seg" role="group" aria-label="Whose notes">${wo.map(([k, l]) => `<button data-act="nn-whose" data-w="${esc(k)}" data-fk="nw-${esc(k)}" aria-pressed="${S.nw === k}">${esc(l)}</button>`).join('')}</span>`);
+  if (S.loading) return setHTML($('#n-list'), `<li class="empty mut">Connecting…</li>`);
+  const words = findWords(S.nq), who = S.nw === 'me' ? S.me : S.nw;
+  const pool = allNotes().filter(n => (S.nw === 'all' || n.by === who) && (!words.length || words.every(w => fold(n.body + ' ' + aboutName(n) + ' ' + kindName(n.kind)).includes(w))));
+  setHTML($('#n-kinds'), [['all', 'All'], ...NK.map(k => [k[0], k[2]])].map(([k, l]) => `<button class="chip" data-act="nn-kind" data-k="${k}" data-fk="nk-${k}" aria-pressed="${S.nk === k}">${esc(l)} ${k === 'all' ? pool.length : pool.filter(n => n.kind === k).length}</button>`).join(''));
+  const list = pool.filter(n => S.nk === 'all' || n.kind === S.nk);
+  if (!list.length) return setHTML($('#n-list'), `<li class="empty mut">${words.length ? 'No notes match.' : S.nw === 'me' ? 'No notes yet. Press New to start one: a thought, a song to add, a note on a song or a crate.' : 'No notes here yet.'}</li>`);
+  setHTML($('#n-list'), list.map(n => { const l = LS.find(x => x.id === n.by), a = aboutName(n), srcs = [...new Set(urlsIn(n.body).map(linkSrc).filter(Boolean))], t = noteTitle(n), pv = notePreview(n);
+    const sub = [kindName(n.kind), t !== a && a, when(n.at)].filter(Boolean).map(esc).join(' · ') + (n.kind === 'suggest' && n.st ? ` <span class="tag">${esc(NST.find(s => s[0] === n.st)?.[1] || '')}</span>` : '');
+    return `<li><a class="row" href="#note-${encodeURIComponent(n.id)}" data-fk="n-${esc(n.id)}">${S.nw !== 'me' && l ? `<span class="by" style="--k:${l.color}" title="${esc(l.name)}">${esc([...l.name][0].toUpperCase())}</span>` : ''}<span class="g">
+      <span class="nt">${esc(t)}</span><span class="sm">${sub}</span>${pv ? `<span class="pv">${esc(pv)}</span>` : ''}${srcs.length ? `<span class="sm">🔗 ${srcs.map(esc).join(' · ')}</span>` : ''}</span></a></li>`; }).join(''));
 }
-function saveNote() { clearTimeout(noteTimer); noteTimer = 0; const el = $('#note-mine'); if (!el || !S.crateId || !S.me || !S.data.crates[S.crateId]) return; const v = el.value; if (v === (cmark(S.me, S.crateId).note || '')) return; commit(`marks/${S.me}/crates/${S.crateId}`, 'patch', {note: v}); }
+function drawNoteEd() {
+  const id = S.noteId; let n = findNote(id);
+  if (!n && NE.last?.id === id && NE.last.legacy) n = {...NE.last, body: ''};   // an older note emptied while typing: keep the page
+  if (!n) { NE.last = null; ensure('note-gone:' + id + S.loading, `<div class="empty"><p>${S.loading ? 'Connecting…' : 'This note is gone.'}</p><a class="btn" href="#notes">All notes</a></div>`); return; }
+  NE.last = n;
+  const mine = !!S.me && n.by === S.me, doc = id.startsWith('n:'), l = LS.find(x => x.id === n.by);
+  const ph = {note: 'Start typing. The first line is the title.', suggest: 'Artist – Song\nWhy it fits. Paste a YouTube, Spotify or Bandcamp link anywhere.', song: 'What about this song…', crate: 'What about this crate…'};
+  const fresh = ensure('note:' + id + ':' + S.me, `<div class="head"><div class="facts"><p class="sm" id="ne-meta"></p><span class="pl-tools">${mine ? `<button class="lnk" data-act="ne-del">Delete</button>` : ''}</span></div><div id="ne-kind"></div></div>
+    <div id="ne-about"></div>${mine ? `<textarea id="ne-body" maxlength="20000" aria-label="Note"></textarea>` : `<div class="rd" id="ne-rd"></div>`}<div class="lks" id="ne-links"></div>`);
+  $('#ne-meta').textContent = [l ? whoName(l) : '', kindName(n.kind), n.at ? 'edited ' + when(n.at) : ''].filter(Boolean).join(' · ');
+  setHTML($('#ne-kind'), mine && doc ? `<span class="seg kseg" role="group" aria-label="Kind of note">${NK.map(([k]) => `<button data-act="ne-kind" data-k="${k}" data-fk="ek-${k}" aria-pressed="${n.kind === k}">${{note: 'Note', suggest: 'Suggest', song: 'Song', crate: 'Crate'}[k]}</button>`).join('')}</span>` : '');
+  $('#ne-kind').hidden = !(mine && doc);
+  let ab = '';
+  if (n.kind === 'song') {
+    const e = n.tid && TI.get(n.tid);
+    if (e) ab = `<ul class="list" data-list>${rowHTML(e.t, [esc(e.t.a), esc(S.data.crates[e.c]?.name)].filter(Boolean).join(' · '))}</ul>${mine && doc ? `<div class="pad" style="padding-top:0;padding-bottom:4px"><button class="lnk sm" data-act="ne-tclear" style="justify-self:start">Change song</button></div>` : ''}`;
+    else if (mine && doc) ab = `<div class="pad"><label class="sm" for="ne-tq">${n.tid ? 'That song is no longer in a crate. Pick another' : 'Which song?'}</label><input type="search" id="ne-tq" autocomplete="off" placeholder="Search the crates"></div><ul class="list" id="ne-tres"></ul>`;
+    else ab = n.tid ? `<div class="pad sm">That song is no longer in a crate.</div>` : '';
+  } else if (n.kind === 'crate') {
+    if (mine && doc) ab = `<div class="pad"><label class="sm" for="ne-crate">Which crate?</label><select id="ne-crate"><option value="">Pick a crate</option>${crateList().map(c => `<option value="${esc(c.id)}"${c.id === n.cid ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>`;
+    else if (n.cid && S.data.crates[n.cid]) ab = `<div class="pad"><a class="lnk" href="#crate-${encodeURIComponent(n.cid)}" style="justify-self:start">${esc(S.data.crates[n.cid].name)} ›</a></div>`;
+  } else if (n.kind === 'suggest' && doc) {
+    ab = `<div class="pad"><span class="seg" role="group" aria-label="Where this suggestion stands" style="justify-self:start">${NST.map(([k, lb]) => `<button data-act="ne-st" data-st="${k}" data-fk="st-${k}" aria-pressed="${n.st === k}">${lb}</button>`).join('')}</span></div>`;
+  }
+  setHTML($('#ne-about'), ab);
+  const tr = $('#ne-tres');
+  if (tr) { const w = fold(S.neq).trim().length >= 2 ? findWords(S.neq) : [];
+    const hits = w.length ? crateList().flatMap(c => c.tracks.filter(t => matches(t, c.name, w)).map(t => ({t, c}))).slice(0, 8) : [];
+    setHTML(tr, hits.map(({t, c}) => `<li><button class="row" data-act="ne-tpick" data-tid="${esc(t.id)}" data-fk="tp${esc(t.id)}"><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), esc(c.name)].filter(Boolean).join(' · ')}</span></span></button></li>`).join('') || (w.length ? `<li class="empty mut">No song matches.</li>` : '')); }
+  let text = n.body;
+  if (mine) { const ta = $('#ne-body'); ta.placeholder = ph[n.kind] || ph.note;
+    if (fresh || (document.activeElement !== ta && !NT['ne-body'] && ta.value !== n.body)) ta.value = n.body;
+    text = ta.value; if (fresh && S.neNew === id) { S.neNew = null; ta.focus(); } }
+  else setHTML($('#ne-rd'), n.body.trim() ? linkify(n.body) : '<span class="mut">Empty.</span>');
+  setHTML($('#ne-links'), linkChips(text));
+}
+function saveNote() { clearTimeout(noteTimer); noteTimer = 0; const el = $('#note-mine'); if (!el || !S.crateId || !S.me || !S.data.crates[S.crateId]) return; const v = el.value; if (v === (cmark(S.me, S.crateId).note || '')) return; commit(`marks/${S.me}/crates/${S.crateId}`, 'patch', {note: v, nup: Date.now()}); }
 function drawStarred() {
   ensure('starred', `<div class="chips" id="s-chips"></div><div class="filt" id="s-tools"></div><ul class="list" id="s-list" data-list></ul>`);
   const sl = setList().filter(s => !s.frame); let key = S.setId || '@both';
@@ -1010,7 +1161,7 @@ async function scanDurations() {   // read track lengths in the background and s
 function exportText(scope, fmtk) {
   const cl = crateList().filter(c => scope !== 'crate' || c.id === S.crateId), sl = setList(), date = new Date().toISOString().slice(0, 10);
   const cell = (l, tid) => { const m = mk(l.id, tid); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.s ? 'star' : '', m.l === 2 ? 'full listen' : m.l === 1 ? 'heard' : ''].filter(Boolean).join(', '); };
-  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets}, null, 2);
+  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets, notes: S.data.notes}, null, 2);
   if (fmtk === 'csv') {
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const head = (scope === 'final' ? ['Final crate', 'Position', 'Block'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star', l.name + ' note']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
@@ -1023,6 +1174,10 @@ function exportText(scope, fmtk) {
   const o = [`# Crate auditions`, ``, `Exported ${date}. Listeners: ${LS.map(l => l.name).join(', ') || 'none yet'}.`, ``];
   const quote = (who, n) => [`Notes from ${who}:`, ``, ...String(n).trim().split('\n').map(x => '> ' + x), ``];
   if (scope === 'all' && LS.some(l => String(S.data.listeners[l.id]?.note || '').trim())) { o.push(`## General notes`, ``); for (const l of LS) { const n = S.data.listeners[l.id]?.note; if (n && n.trim()) o.push(...quote(l.name, n)); } }
+  if (scope === 'all') { const ns = allNotes().filter(n => !n.legacy && n.body.trim());
+    if (ns.length) { o.push(`## Notes`, ``); for (const l of LS) { const mine = ns.filter(n => n.by === l.id); if (!mine.length) continue; o.push(`### ${l.name}`, ``);
+      for (const n of mine) { const a = aboutName(n), st = n.kind === 'suggest' && n.st ? ` [${NST.find(s => s[0] === n.st)?.[1]}]` : ''; o.push(`- **${kindName(n.kind)}${a ? ': ' + a : ''}**${st} ${n.body.trim().replace(/\s*\n\s*/g, ' / ')}`); }
+      o.push(``); } } }
   if (scope !== 'crate') {
     o.push(`## Final crates`, ``);
     if (!sl.length) o.push(`None yet.`, ``);
@@ -1072,7 +1227,7 @@ function becomeListener(lid) {
 }
 function openMenu() {
   const inCrate = S.tab === 'crates' && S.data.crates[S.crateId], cur = P.id && TI.get(P.id), sysDark = matchMedia('(prefers-color-scheme: dark)').matches;
-  $('#menu-body').innerHTML = `<a class="mi" href="#notes" data-act="close-menu">Notes</a><button class="mi" data-act="load">Load music or a track list</button><button class="mi" data-act="export">Export</button>
+  $('#menu-body').innerHTML = `<button class="mi" data-act="load">Load music or a track list</button><button class="mi" data-act="export">Export</button>
     <button class="mi" data-act="sync"><span>Share &amp; sync</span><span class="sm">${esc(syncState()[1])}</span></button>
     ${cur ? `<button class="mi" data-act="yt-link"><span>YouTube link for this track</span><span class="sm">${ytOf(cur.t) ? 'set' : 'none'}</span></button>` : ''}
     <div class="mi"><span>Quick listen length</span><span class="seg" role="group" aria-label="Quick listen length">${[15, 30, 60].map(n => `<button data-act="audlen" data-n="${n}" aria-pressed="${S.audLen === n}">${n}s</button>`).join('')}</span></div>
@@ -1179,6 +1334,20 @@ const ACT = {
   'cycle-heard': () => { const l = ((mk(S.me, P.id).l || 0) + 1) % 3; if (S.me) P.noBump = !l; setMark(P.id, {l}); },
   note: () => openNote(P.id),
   'note-edit': el => openNote(el.dataset.t),
+  'nt-newdoc': () => { const tid = noteTid; if (!tid || !needMe()) return; closeDlg('d-note'); newNote('song', {tid}); },
+  'nn-new': () => newNote(NK.some(k => k[0] === S.nk) ? S.nk : 'note', S.nk === 'crate' && S.crateId ? {cid: S.crateId} : {}),
+  'nn-whose': el => { S.nw = el.dataset.w; ls.set('ca:nw', S.nw); render(); },
+  'nn-kind': el => { S.nk = el.dataset.k; render(); },
+  'ne-kind': el => { const n = NE.last; if (!n || !n.id.startsWith('n:') || n.by !== S.me) return; saveNow('ne-body'); S.neq = ''; commit('notes/' + n.id.slice(2), 'patch', {kind: el.dataset.k, up: Date.now()}); },
+  'ne-st': el => { const n = NE.last; if (!n || !n.id.startsWith('n:') || !needMe()) return; commit('notes/' + n.id.slice(2), 'patch', {st: el.dataset.st}); },
+  'ne-tpick': el => { const n = NE.last; if (!n || !n.id.startsWith('n:') || n.by !== S.me) return; S.neq = ''; commit('notes/' + n.id.slice(2), 'patch', {tid: el.dataset.tid, up: Date.now()}); },
+  'ne-tclear': () => { const n = NE.last; if (!n || !n.id.startsWith('n:') || n.by !== S.me) return; S.neq = ''; commit('notes/' + n.id.slice(2), 'patch', {tid: ''}); requestAnimationFrame(() => $('#ne-tq')?.focus()); },
+  'ne-play': el => { const tid = el.dataset.tid; if (playable(tid)) select(tid, [tid]); else toast('That track has no file or link here yet.', 'warn'); },
+  'ne-del': async () => { const n = NE.last; if (!n || n.by !== S.me) return;
+    if (!await confirmDlg('Delete this note?', n.legacy ? 'The note is cleared for everyone.' : 'It is deleted for everyone.', 'Delete')) return;
+    clearTimeout(NT['ne-body']); NT['ne-body'] = 0; NE.last = null;
+    if (n.id.startsWith('n:')) commit('notes/' + n.id.slice(2), 'delete'); else saveNoteBody(n, '');
+    location.hash = '#notes'; },
   addto: () => { if (!needMe()) return; drawAddTo(); openDlg('d-addto'); },
   'aud-unheard': playUnheard,
   shuffle: el => shuffle(el.dataset.c || null),
@@ -1240,15 +1409,18 @@ document.addEventListener('change', e => {
   if (t.id === 'auto') { S.auto = t.checked; ls.set('ca:auto', S.auto ? '1' : '0'); }
   else if (t.dataset.ac) admCrate(t.dataset.ac, t.checked);
   else if (t.dataset.at) admTracks(t.dataset.c, t.checked, t.dataset.at);
+  else if (t.id === 'ne-crate') { const n = NE.last; if (n && n.id.startsWith('n:') && n.by === S.me) commit('notes/' + n.id.slice(2), 'patch', {cid: t.value, up: Date.now()}); }
   else if (t.closest('#at-list') && t.dataset.set) { if (t.checked) addToSet(t.dataset.set, P.id); else removeFromSet(t.dataset.set, P.id); }
   else if (t.id === 'pick-list') { const f = t.files[0]; if (f) f.text().then(importList, () => toast('That file couldn’t be read.', 'warn')); t.value = ''; }
   else if (t.id === 'pick-folder' || t.id === 'pick-files') { ingest([...t.files].map(f => ({file: f, rel: f.webkitRelativePath || f.name})), $('#loose-name').value.trim()); t.value = ''; }
 });
-document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id === 'cq') { S[e.target.id] = e.target.value; render(); return; } if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); }
+document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id === 'cq' || e.target.id === 'nq') { S[e.target.id] = e.target.value; render(); return; }
+  if (e.target.id === 'ne-tq') { S.neq = e.target.value; render(); return; }
+  if (e.target.id === 'ne-body') render();   // the link buttons follow the typing if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); }
   const id = e.target.id; if (NSAVE[id]) { if (!needMe()) return; clearTimeout(NT[id]); NT[id] = setTimeout(() => saveNow(id), 900); } });
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); if (NSAVE[e.target.id]) saveNow(e.target.id); });
 $('#d-note').addEventListener('close', () => { saveNow('nt-in'); noteTid = null; });
-addEventListener('pagehide', () => { saveNote(); saveNow('gnote-mine'); saveNow('nt-in'); });
+addEventListener('pagehide', () => { saveNote(); saveNow('gnote-mine'); saveNow('nt-in'); saveNow('ne-body'); });
 $('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v && !txEmpty) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
 document.addEventListener('submit', e => { if (e.target.id !== 'adm-form') return; e.preventDefault(); admUnlock($('#adm-pw').value); });
@@ -1260,8 +1432,8 @@ for (const d of $$('dialog[closedby="any"]')) {   // every panel gets a Close ba
   d.addEventListener('click', e => { if (e.target === d && outside(e, d)) d.close(); });
 }
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && (e.target.id === 'q' || e.target.id === 'cq') && e.target.value) { e.preventDefault(); e.target.value = S[e.target.id] = ''; render(); return; }
-  if (e.key === 'Enter' && (e.target.id === 'q' || e.target.id === 'cq')) { e.target.blur(); return; }   // closes the phone keyboard to show the results
+  if (e.key === 'Escape' && (e.target.id === 'q' || e.target.id === 'cq' || e.target.id === 'nq') && e.target.value) { e.preventDefault(); e.target.value = S[e.target.id] = ''; render(); return; }
+  if (e.key === 'Enter' && (e.target.id === 'q' || e.target.id === 'cq' || e.target.id === 'nq')) { e.target.blur(); return; }   // closes the phone keyboard to show the results
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,dialog')) return;
   const k = e.key.toLowerCase();
   if (k === ' ') { if (!P.id || e.target.closest('button,a')) return; e.preventDefault(); toggle(); }
@@ -1277,10 +1449,13 @@ document.addEventListener('dragover', e => { if (fileDrag(e)) { e.preventDefault
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#dropveil').hidden = true; });
 document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; const list = [...e.dataTransfer.files].find(f => /\.csv$/i.test(f.name)); if (list) return importList(await list.text()); ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
 function route() {
-  const h = location.hash; saveNote(); saveNow('gnote-mine'); if (navOpen) try { $('#navpop').hidePopover(); } catch {}
-  if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
+  const h = location.hash, prevNote = S.noteId; saveNote(); saveNow('gnote-mine'); saveNow('ne-body'); if (navOpen) try { $('#navpop').hidePopover(); } catch {}
+  S.noteId = null;
+  if (h.startsWith('#note-')) { S.tab = 'notes'; S.noteId = decodeURIComponent(h.slice(6)); S.crateId = null; S.plId = null; if (S.noteId !== prevNote) S.neq = ''; }
+  else if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
   else if (h.startsWith('#playlist-')) { S.tab = 'playlists'; S.plId = decodeURIComponent(h.slice(10)); S.crateId = null; }
   else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
+  if (prevNote && prevNote !== S.noteId) dropIfEmpty(prevNote);
   window.scrollTo(0, 0); render();
 }
 window.addEventListener('hashchange', route);
@@ -1309,11 +1484,12 @@ async function start() {
   SharedBackend.sub('crates', m => { S.data.crates = m; });
   SharedBackend.sub('listeners', m => { S.data.listeners = m; });
   SharedBackend.sub('sets', m => { S.data.sets = m; });
+  SharedBackend.sub('notes', m => { S.data.notes = m; });
   render();
 }
 function startLocal() {
   S.mode = 'local'; Backend = LocalBackend;
-  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}}; } catch {}
+  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}, notes: raw.notes || {}}; } catch {}
   afterData();
 }
 applyTheme();
