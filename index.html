@@ -168,6 +168,7 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 .toast.warn{background:var(--warn);color:var(--bg)}
 #dropveil{position:fixed;inset:10px;border:4px dashed var(--fg);background:color-mix(in srgb,var(--bg) 92%,transparent);display:grid;place-items:center;z-index:60;font-weight:900;font-size:24px;text-transform:uppercase;pointer-events:none}
 .sec{padding:18px 16px 7px;font:700 12px var(--mono);text-transform:uppercase;border-bottom:1px solid var(--fg)}
+.sec.blk{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px}.sec.blk .mut{font-weight:400}
 .mi.big{font-size:40px;font-weight:900;line-height:1;min-height:76px}
 #yt{aspect-ratio:16/9;max-height:34vh;width:100%;background:#000;border-bottom:2px solid var(--fg)}
 #yt.off{position:absolute;left:0;bottom:0;width:200px;height:200px;max-height:none;border:0;opacity:0;pointer-events:none;clip-path:inset(50%)}
@@ -421,8 +422,25 @@ const noteOf = (lid, tid) => String(mk(lid, tid).n || '').trim();
 const hasNote = tid => LS.some(l => noteOf(l.id, tid));
 const whoName = l => l.id === S.me ? 'You' : l.name;
 const notesHTML = (list, get) => list.map(l => { const n = String(get(l) || '').trim(); return n ? `<p class="on-note" style="--k:${l.color}"><b>${esc(whoName(l))}</b>${esc(n)}</p>` : ''; }).join('');
-const setList = () => Object.entries(S.data.sets).map(([id, s]) => ({id, name: String(s.name || 'Crate'), pos: s.pos || 0, items: s.items || {}})).sort((a, b) => a.pos - b.pos || natcmp(a.id, b.id));
-const setItems = s => Object.entries(s.items).filter(([tid, v]) => v && VIS.has(tid)).map(([tid, v]) => ({tid, pos: v.pos || 0, by: v.by})).sort((a, b) => a.pos - b.pos || natcmp(a.tid, b.tid));
+const setList = () => Object.entries(S.data.sets).map(([id, s]) => ({id, name: String(s.name || 'Crate'), pos: s.pos || 0, items: s.items || {}, frame: Array.isArray(s.frame) ? s.frame.filter(b => b && b.g) : null})).sort((a, b) => a.pos - b.pos || natcmp(a.id, b.id));
+const setItems = s => Object.entries(s.items).filter(([tid, v]) => v && VIS.has(tid)).map(([tid, v]) => ({tid, pos: v.pos || 0, by: v.by, g: v.g || ''})).sort((a, b) => a.pos - b.pos || natcmp(a.tid, b.tid));
+const ADDED = 'Added later';   // a framed final crate: tracks added with + have no block until moved into one
+const blkOf = (s, i) => s.frame && s.frame.some(b => b.g === i.g) ? i.g : ADDED;
+function blockGroups(s, items) {   // [{g, time, items}] in the frame's order; "Added later" last
+  const m = new Map((s.frame || []).map(b => [b.g, {g: b.g, time: b.time || '', items: []}]));
+  for (const i of items) { const g = blkOf(s, i); if (!m.has(g)) m.set(g, {g, time: '', items: []}); m.get(g).items.push(i); }
+  return [...m.values()].filter(x => x.items.length || x.g !== ADDED);
+}
+const setOrder = s => s.frame ? blockGroups(s, setItems(s)).flatMap(x => x.items) : setItems(s);   // the order shown and played
+function moveFramed(s, tid, dir) {   // one step up or down; at a block's edge the track crosses into the next block, even an empty one
+  if (!s.frame) { const it = setItems(s), i = it.findIndex(x => x.tid === tid); if (i >= 0 && i + dir >= 0 && i + dir < it.length) moveInSet(s.id, tid, dir < 0 ? it[i - 1].tid : it[i + 2]?.tid || null); return; }
+  const gs = blockGroups(s, setItems(s)), bi = gs.findIndex(b => b.items.some(x => x.tid === tid)); if (bi < 0) return;
+  const its = gs[bi].items, i = its.findIndex(x => x.tid === tid);
+  if (i + dir >= 0 && i + dir < its.length) return moveInSet(s.id, tid, dir < 0 ? its[i - 1].tid : its[i + 2]?.tid || null);
+  const nb = gs[bi + dir]; if (!nb) return;   // already first or last in the whole list
+  const edge = dir < 0 ? nb.items.at(-1) : nb.items[0], pos = edge ? edge.pos - dir * 0.5 : setItems(s).find(x => x.tid === tid).pos;
+  commit('sets/' + s.id, 'patch', {items: {[tid]: {g: nb.g === ADDED ? '' : nb.g, pos}}});
+}
 const setsOf = tid => setList().filter(s => s.items[tid]);
 function stats(c, lid) { let heard = 0, up = 0, down = 0, star = 0; const m = cmark(lid, c.id).m || {}; for (const t of c.tracks) { const x = m[t.id]; if (!x) continue; if (x.l) heard++; if (x.v === 1) up++; if (x.v === -1) down++; if (x.s) star++; } return {heard, up, down, star}; }
 const likes = (lid, tid) => { const m = mk(lid, tid); return m.v === 1 || !!m.s; };   // a like is an upvote or a star
@@ -617,12 +635,16 @@ function drawStarred() {
     `<button class="chip" data-act="new-set" data-fk="sc+" aria-label="New final crate">+ New</button>`);
   const cname = tid => esc(S.data.crates[TI.get(tid).c]?.name || '');
   if (cur) {
-    const items = setItems(cur), dur = items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0);
+    const items = setOrder(cur), len = i => TI.get(i.tid).t.d || 0, dur = items.reduce((a, i) => a + len(i), 0);
     $('#s-tools').hidden = false;
     setHTML($('#s-tools'), `<span class="mut">${items.length} track${items.length === 1 ? '' : 's'}${dur ? ' · ' + fmtLong(dur) : ''}</span><button data-act="rename-set" data-fk="st-r">Rename</button><button data-act="del-set" data-fk="st-d">Delete</button>`);
-    setHTML($('#s-list'), items.length ? items.map((i, n) => rowHTML(TI.get(i.tid).t, `${n + 1} · ${esc(TI.get(i.tid).t.a) || cname(i.tid)}`,
-      `<div class="ord"><button class="lnk" data-act="set-up" data-fk="o-u"${n ? '' : ' disabled'}>Move up</button><button class="lnk" data-act="set-down" data-fk="o-d"${n < items.length - 1 ? '' : ' disabled'}>Move down</button><button class="lnk" data-act="set-rm" data-fk="o-x">Remove</button></div>`)).join('')
-      : `<li class="empty mut">Empty. Pick a starred track and press + in the player to add it here.</li>`);
+    const row = (i, n) => rowHTML(TI.get(i.tid).t, `${n + 1} · ${esc(TI.get(i.tid).t.a) || cname(i.tid)}`,
+      `<div class="ord"><button class="lnk" data-act="set-up" data-fk="o-u"${n ? '' : ' disabled'}>Move up</button><button class="lnk" data-act="set-down" data-fk="o-d"${n < items.length - 1 ? '' : ' disabled'}>Move down</button><button class="lnk" data-act="set-rm" data-fk="o-x">Remove</button></div>`);
+    let n = 0;
+    setHTML($('#s-list'), !items.length && !cur.frame ? `<li class="empty mut">Empty. Pick a starred track and press + in the player to add it here.</li>`
+      : cur.frame ? blockGroups(cur, items).map(b => { const d = b.items.reduce((a, i) => a + len(i), 0);
+          return `<li class="sec blk"><span>${esc(b.g)}${b.time ? ' · ' + esc(b.time) : ''}</span><span class="mut">${b.items.length ? `${b.items.length} track${b.items.length === 1 ? '' : 's'}${d ? ' · ' + fmtLong(d) : ''}` : 'Nothing yet'}</span></li>` + b.items.map(i => row(i, n++)).join(''); }).join('')
+      : items.map(row).join(''));
   } else {
     $('#s-tools').hidden = true;
     setHTML($('#s-list'), view.list.length ? view.list.map(t => rowHTML(t, [esc(t.a), cname(t.id), ...setsOf(t.id).map(s => esc(s.name))].filter(Boolean).join(' · '))).join('')
@@ -936,10 +958,10 @@ function exportText(scope, fmtk) {
   if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets}, null, 2);
   if (fmtk === 'csv') {
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const head = (scope === 'final' ? ['Final crate', 'Position'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star', l.name + ' note']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
+    const head = (scope === 'final' ? ['Final crate', 'Position', 'Block'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star', l.name + ' note']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
     const row = (cn, t) => [cn, t.a || '', t.t, t.f, fmt(t.d)].concat(LS.flatMap(l => { const m = mk(l.id, t.id); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.l === 2 ? 'full' : m.l === 1 ? 'heard' : 'unheard', m.s ? 'yes' : '', noteOf(l.id, t.id)]; }), [ytOf(t) ? 'https://youtu.be/' + ytOf(t) : '']);
     const rows = [head];
-    if (scope === 'final') for (const s of sl) setItems(s).forEach((i, n) => { const e = TI.get(i.tid); rows.push([s.name, n + 1].concat(row(S.data.crates[e.c]?.name, e.t))); });
+    if (scope === 'final') for (const s of sl) setOrder(s).forEach((i, n) => { const e = TI.get(i.tid); rows.push([s.name, n + 1, s.frame ? blkOf(s, i) : ''].concat(row(S.data.crates[e.c]?.name, e.t))); });
     else for (const c of cl) for (const t of c.tracks) rows.push(row(c.name, t).concat([setsOf(t.id).map(s => s.name).join('; ')]));
     return rows.map(r => r.map(q).join(',')).join('\n') + '\n';
   }
@@ -949,9 +971,9 @@ function exportText(scope, fmtk) {
   if (scope !== 'crate') {
     o.push(`## Final crates`, ``);
     if (!sl.length) o.push(`None yet.`, ``);
-    for (const s of sl) { const items = setItems(s), dur = items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0);
+    for (const s of sl) { const items = setOrder(s), dur = items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0); let blk = null;
       o.push(`### ${s.name} (${items.length} track${items.length === 1 ? '' : 's'}${dur ? ', ' + fmtLong(dur) : ''})`, ``);
-      items.forEach((i, n) => { const e = TI.get(i.tid), who = LS.filter(l => mk(l.id, i.tid).s).map(l => l.name).join(', '); o.push(`${n + 1}. ${tname(e.t)} (from ${S.data.crates[e.c]?.name}${e.t.d ? ', ' + fmt(e.t.d) : ''})${who ? ', starred by ' + who : ''}`); });
+      items.forEach((i, n) => { if (s.frame && blkOf(s, i) !== blk) { blk = blkOf(s, i); const b = s.frame.find(x => x.g === blk); o.push(``, `#### ${blk}${b?.time ? ' (' + b.time + ')' : ''}`, ``); } const e = TI.get(i.tid), who = LS.filter(l => mk(l.id, i.tid).s).map(l => l.name).join(', '); o.push(`${n + 1}. ${tname(e.t)} (from ${S.data.crates[e.c]?.name}${e.t.d ? ', ' + fmt(e.t.d) : ''})${who ? ', starred by ' + who : ''}`); });
       o.push(``); }
   }
   if (scope !== 'final') {
@@ -1144,8 +1166,8 @@ const ACT = {
   jump: el => { const s = $('#sec-' + el.dataset.i); if (s) { s.scrollIntoView({block: 'start'}); s.setAttribute('tabindex', '-1'); s.focus({preventScroll: true}); } },
   'adm-lock': () => { try { sessionStorage.removeItem(ADM_KEY); } catch {} render(); },
   'set-rm': (el, t) => removeFromSet(S.setId, t),
-  'set-up': (el, t) => { const it = setItems(setList().find(s => s.id === S.setId)), i = it.findIndex(x => x.tid === t); if (i > 0) moveInSet(S.setId, t, it[i - 1].tid); },
-  'set-down': (el, t) => { const it = setItems(setList().find(s => s.id === S.setId)), i = it.findIndex(x => x.tid === t); if (i >= 0 && i < it.length - 1) moveInSet(S.setId, t, it[i + 2]?.tid || null); },
+  'set-up': (el, t) => { const s = setList().find(s => s.id === S.setId); if (s) moveFramed(s, t, -1); },
+  'set-down': (el, t) => { const s = setList().find(s => s.id === S.setId); if (s) moveFramed(s, t, 1); },
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
