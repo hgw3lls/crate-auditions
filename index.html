@@ -51,12 +51,12 @@ p{margin:0}
 #navpop a:first-child{border-top:0}
 #navpop a[aria-current]{background:var(--fg);color:var(--bg)}
 .icb{width:50px;min-height:52px;display:grid;place-items:center;flex:none;border-left:2px solid var(--fg)}
-#sync i{width:13px;height:13px;background:var(--fg);border:2px solid var(--fg);display:block}
+#sync i{width:20px;height:20px;background:var(--fg);border:3px solid var(--fg);display:block}
 #sync[data-s="saving"] i{background:linear-gradient(90deg,var(--fg) 50%,var(--bg) 50%)}
 #sync[data-s="warn"] i{background:var(--warn);border-color:var(--warn)}
 #sync[data-s="local"] i{background:var(--bg)}
-#who span{font-weight:900;font-size:19px;white-space:nowrap}
-#who.wide{width:auto;padding:0 12px} #who.wide span{font-size:14px;text-transform:uppercase}
+#who span{font-weight:900;font-size:26px;line-height:1;white-space:nowrap}
+#who.wide{width:auto;padding:0 12px} #who.wide span{font-size:16px;text-transform:uppercase}
 .ban{padding:10px 16px;font:12px/1.4 var(--mono);border-bottom:2px solid var(--fg)}
 .ban.warn{background:var(--warn);color:var(--bg)}
 .lnk{text-decoration:underline;font-weight:700;padding:4px 0}
@@ -184,7 +184,7 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 #yt.off{position:absolute;left:0;bottom:0;width:200px;height:200px;max-height:none;border:0;opacity:0;pointer-events:none;clip-path:inset(50%)}
 #yt iframe{width:100%;height:100%;display:block;border:0}
 #p-find{font-weight:800;font-size:13px;text-transform:uppercase;text-decoration:underline;padding:10px 0;white-space:nowrap}
-#notesb svg.ic{width:28px;height:28px}
+#notesb svg.ic,#menub svg.ic{width:28px;height:28px}
 #notesb[aria-current]{background:var(--fg);color:var(--bg)}
 @media (max-width:359px){.icb{width:44px}}
 .nl .row{align-items:flex-start}
@@ -211,7 +211,7 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
   <button class="icb" id="sync" data-act="sync" data-s="local"><i></i><span class="sr" id="sync-t"></span></button>
   <a class="icb" id="notesb" href="#notes" aria-label="Notes" title="Notes"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M3 1h7.5L13 3.5V15H3zm1.6 1.6v10.8h6.8V4.2H9V2.6zM6 6.5h4V8H6zm0 3h4V11H6z"/></svg></a>
   <button class="icb" id="who" data-act="who" aria-label="Switch listener"></button>
-  <button class="icb" data-act="menu" aria-label="Menu"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="2.5" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="13.5" cy="8" r="1.6"/></svg></button>
+  <button class="icb" id="menub" data-act="menu" aria-label="Menu"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="2.5" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="13.5" cy="8" r="1.6"/></svg></button>
 </header>
 <div id="banner"></div>
 <main id="main"></main>
