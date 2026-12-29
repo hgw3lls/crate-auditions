@@ -221,7 +221,7 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 .dj .row{gap:10px;padding:9px 16px;min-height:50px}
 .dn{font:700 12px var(--mono);width:26px;flex:none;text-align:right}
 .kb{display:grid;justify-items:end;flex:none;font:12px/1.2 var(--mono);min-width:44px} .kb b{font-size:15px;font-weight:900}
-.tag.jw{color:var(--warn);border-color:var(--warn)}
+.tag.jw{font-weight:900}
 .o.fv{color:var(--fg)}
 .djb{border-top:3px solid var(--fg)}
 .djm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 16px 12px 52px;border-bottom:1px solid var(--fg);font-weight:800}
@@ -1028,7 +1028,7 @@ function drawMoment(m) {
 }
 
 /* ---------- DJ mode: the run of show for whoever plays the day. Opens with the Manage crates code, typed anywhere on a keyboard or entered from the menu ----------
-   Block by block: the moment songs that go there, then the chosen playlist's tracks with key and BPM, flagging awkward key or tempo jumps. Do not play sits on top. Prints clean. */
+   Block by block: the moment songs that go there, then the chosen playlist's tracks with key and BPM, marking the changes that mix. Do not play sits on top. Prints clean. */
 const DJ_KEY = 'ca:dj', djOk = () => ls.get(DJ_KEY) === '1';
 const codeOk = async code => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(code || '').trim())))].map(b => b.toString(16).padStart(2, '0')).join('') === ADM_HASH;   // the same code as Manage crates, kept only as a hash
 async function djUnlock(code) { if (!await codeOk(code)) { toast('Wrong code.', 'warn'); return false; } djOn(); return true; }
@@ -1052,8 +1052,8 @@ function winMin(time) {   // "2:30–3:00" -> 30 minutes; one time alone has no 
 }
 function djRow(t, n, prev) {
   const kb = kbOf(t.id), pk = prev && kbOf(prev), on = t.id === P.id, id = esc(t.id);
-  const warn = [pk && kb && keyJump(pk.k, kb.k) ? 'key' : '', pk && kb && tempoJump(pk.b, kb.b) ? 'tempo' : ''].filter(Boolean);
-  return `<li class="t dj${on ? ' on' : ''}" data-t="${id}"><button class="row" data-act="pick" data-fk="dj${id}"${on ? ' aria-current="true"' : ''}><span class="dn">${n}</span><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), t.d ? fmt(t.d) : ''].filter(Boolean).join(' · ')}${warn.length ? ` <span class="tag jw">⚠ ${warn.join(' + ')} jump</span>` : ''}</span></span><span class="kb">${kb ? `<b>${esc(kb.k)}</b><span>${kb.b}</span>` : '<span>–</span>'}</span></button></li>`;
+  const mix = pk && kb && !keyJump(pk.k, kb.k) && !tempoJump(pk.b, kb.b);   // most of a wedding playlist isn't beatmatched, so mark the few changes that mix, not the many that jump
+  return `<li class="t dj${on ? ' on' : ''}" data-t="${id}"><button class="row" data-act="pick" data-fk="dj${id}"${on ? ' aria-current="true"' : ''}><span class="dn">${n}</span><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), t.d ? fmt(t.d) : ''].filter(Boolean).join(' · ')}${mix ? ` <span class="tag jw" title="Key and tempo fit the song before">↔ mixes</span>` : ''}</span></span><span class="kb">${kb ? `<b>${esc(kb.k)}</b><span>${kb.b}</span>` : '<span>–</span>'}</span></button></li>`;
 }
 function djMomHTML(m) {
   const st = momState(m), c = st.locked, e = c && c.tid && TI.get(c.tid);
