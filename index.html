@@ -216,6 +216,25 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 .moadd{padding:18px 16px;display:grid;gap:8px;border-top:3px solid var(--fg)}
 #mo-res{margin:0 -16px} #mo-res:empty{display:none}
 #mo-res .row:disabled{opacity:.45}
+/* DJ mode: the run of show, with key and BPM down the right */
+.dj-tools select{width:auto;flex:1 1 200px;min-height:44px}
+.dj .row{gap:10px;padding:9px 16px;min-height:50px}
+.dn{font:700 12px var(--mono);width:26px;flex:none;text-align:right}
+.kb{display:grid;justify-items:end;flex:none;font:12px/1.2 var(--mono);min-width:44px} .kb b{font-size:15px;font-weight:900}
+.tag.jw{color:var(--warn);border-color:var(--warn)}
+.o.fv{color:var(--fg)}
+.djb{border-top:3px solid var(--fg)}
+.djm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 16px 12px 52px;border-bottom:1px solid var(--fg);font-weight:800}
+.djm>.sm{flex:1 0 100%;text-transform:uppercase;font-weight:700} .djm .kb{margin-left:auto}
+.djm.lk{background:var(--fg);color:var(--bg)} .djp{display:inline-flex;gap:6px;align-items:center;text-align:left}
+.djdnp{border-bottom:3px solid var(--warn)} .djdnp .sec{color:var(--warn)} .djdnp .row{min-height:44px;font-weight:700}
+@media print{
+  :root{color-scheme:light!important;--bg:#fff;--fg:#000;--warn:#000}
+  #top,#banner,#player,#toasts,.dj-tools,dialog{display:none!important}
+  body{max-width:none;padding:0;font-size:11pt} .head{padding:0 0 8px} h1{font-size:28pt}
+  .djb{position:static;break-after:avoid} .dj,.djm{break-inside:avoid} .dj .row,.djm{min-height:0;padding-top:4px;padding-bottom:4px}
+  .djm.lk{background:none;color:#000;border:2px solid #000}
+}
 /* swipe the player's title: right to like, left to pass */
 .p1{touch-action:pan-y;position:relative;user-select:none;-webkit-user-select:none}
 .p1 .pt{transform:translateX(var(--sx,0px))}
@@ -327,6 +346,7 @@ const IC = {
   next: svg('<path d="M3 2.5v11L10.5 8zM11 2.5h2.2v11H11z"/>'), shuffle: svg('<path d="M1 10.6h2.6l6-6.2H12V2.6L15.2 5 12 7.4V5.8h-1.8l-6 6.2H1zM1 4.4h3.2L6.4 6.6l-1 1-1.8-1.8H1zM8.6 9.4l1-1 .6.6H12V7.4l3.2 2.4L12 12.2v-1.6H9.8z"/>'), prev: svg('<path d="M13 2.5v11L5.5 8zM2.8 2.5H5v11H2.8z"/>'),
   note: svg('<path fill-rule="evenodd" d="M3 1h7.5L13 3.5V15H3zm1.6 1.6v10.8h6.8V4.2H9V2.6zM6 6.5h4V8H6zm0 3h4V11H6z"/>'),
   plus: svg('<path d="M7.1 2h1.8v5.1H14v1.8H8.9V14H7.1V8.9H2V7.1h5.1z"/>'),
+  heart: svg('<path d="M8 14.4L1.8 8.5a3.7 3.7 0 0 1 6.2-4.6 3.7 3.7 0 0 1 6.2 4.6z"/>'),
 };
 function toast(msg, kind) { const t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg; $('#toasts').append(t); setTimeout(() => t.remove(), kind ? 6500 : 3200); }
 function openDlg(id) { const d = $('#' + id); if (!d.open) d.showModal(); return d; }
@@ -343,7 +363,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 
 /* ---------- state ---------- */
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
-  data: {crates: {}, listeners: {}, marks: {}, sets: {}, notes: {}, moments: {}}, me: null, moId: null, moq: '',   // moId, moq: the moment open and its song search
+  data: {crates: {}, listeners: {}, marks: {}, sets: {}, notes: {}, moments: {}, dj: {}}, me: null, moId: null, moq: '',   // moId, moq: the moment open and its song search
   noteId: null, nk: 'all', nq: '', neq: '', nw: ls.get('ca:nw') || 'me',   // Notes: the note open, kind filter, search, song search in a note, whose notes
   tab: 'crates', crateId: null, plId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
   audLen: +(ls.get('ca:audLen') || 30), shuffle: ls.get('ca:shuffle') === '1', auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
@@ -443,9 +463,9 @@ function afterData() {
     maybeMigrate();
     S.loading = !ready.has('crates/') && !Object.keys(S.data.crates).length;
     if (ready.has('crates/') && ready.has('listeners/') && ready.has('sets/')) { S.slow = false; clearTimeout(slowTimer); }
-    for (const lid of new Set([...WHO.map(w => w[0]), ...Object.keys(S.data.listeners)])) SharedBackend.sub('marks/' + lid + '/crates', map => { S.data.marks[lid] = map; });
-    if (S.me && ready.has('listeners/') && !S.data.listeners[S.me] && !isWho(S.me)) S.me = null;
-  } else { S.loading = false; if (S.me && !S.data.listeners[S.me] && !isWho(S.me)) S.me = null; }
+    for (const lid of new Set([...WHO.map(w => w[0]), 'dj', ...Object.keys(S.data.listeners)])) SharedBackend.sub('marks/' + lid + '/crates', map => { S.data.marks[lid] = map; });
+    if (S.me && S.me !== 'dj' && ready.has('listeners/') && !S.data.listeners[S.me] && !isWho(S.me)) S.me = null;
+  } else { S.loading = false; if (S.me && S.me !== 'dj' && !S.data.listeners[S.me] && !isWho(S.me)) S.me = null; }
   render();
 }
 
@@ -464,6 +484,7 @@ function reindex() {
   for (const c in cr) for (const t of effTracks(cr[c])) { TI.set(t.id, {c, t}); if (cr[c].off || t.x) continue; VIS.add(t.id); if (t.y) HASY = true; const y = ytOf(t); if (y && !YTI.has(y)) YTI.set(y, t.id); }
   for (const n of Object.values(S.data.notes || {})) if (n && n.tid) NTIDS.add(n.tid);
   const L0 = Object.fromEntries(WHO.map(([id, name], i) => [id, {name, at: i}])); for (const id in S.data.listeners) L0[id] = {...L0[id], ...S.data.listeners[id]};
+  if (djOk() || Object.keys(S.data.marks.dj || {}).length || Object.values(S.data.notes || {}).some(n => n?.by === 'dj')) L0.dj = {name: 'DJ', at: 99};   // the DJ writes notes and adds songs, but never votes
   LS = Object.entries(L0).map(([id, l]) => ({id, name: String(l.name || 'Listener'), at: l.at || 0})).sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.at - b.at || natcmp(a.id, b.id));
   let k = 0; for (const l of LS) l.color = l.id === S.me ? 'currentColor' : `var(--l${k++ % 4})`;
 }
@@ -534,12 +555,12 @@ const trackSub = (t, noYr) => [esc(t.a), noYr ? '' : esc(t.yr), t.d ? fmt(t.d) :
 
 /* ---------- actions on data ---------- */
 function needMe() { if (S.me) return true; openWho(); return false; }
-function setMark(tid, patch) { const e = TI.get(tid); if (!e || !needMe()) return; commit(`marks/${S.me}/crates/${e.c}`, 'patch', {m: {[tid]: patch}}); }
+function setMark(tid, patch) { const e = TI.get(tid); if (!e || !needMe()) return; if (S.me === 'dj') { patch = Object.fromEntries(Object.entries(patch).filter(([k]) => k === 'n' || k === 'nup')); if (!Object.keys(patch).length) return; }   /* DJ mode leaves heard, votes and stars alone */ commit(`marks/${S.me}/crates/${e.c}`, 'patch', {m: {[tid]: patch}}); }
 const HEARD_S = 10;   // seconds of listening before a track counts as heard; a vote or a star counts straight away
-function bumpHeard(tid, l) { if (S.me && !P.noBump && (mk(S.me, tid).l || 0) < l) setMark(tid, {l}); }
-function vote(tid, v) { const m = mk(S.me, tid), nv = (m.v || 0) === v ? 0 : v; setMark(tid, nv && !m.l ? {v: nv, l: 1} : {v: nv}); }
-function star(tid) { const m = mk(S.me, tid); setMark(tid, m.s ? {s: 0} : m.l ? {s: 1} : {s: 1, l: 1}); }
-function addToSet(sid, tid) { const s = S.data.sets[sid]; if (!s || !needMe()) return; const max = Math.max(0, ...Object.values(s.items || {}).filter(Boolean).map(v => v.pos || 0)); commit('sets/' + sid, 'patch', {items: {[tid]: {pos: max + 1, by: S.me}}}); }
+function bumpHeard(tid, l) { if (!djOk() && S.me && !P.noBump && (mk(S.me, tid).l || 0) < l) setMark(tid, {l}); }
+function vote(tid, v) { if (djOk()) return; const m = mk(S.me, tid), nv = (m.v || 0) === v ? 0 : v; setMark(tid, nv && !m.l ? {v: nv, l: 1} : {v: nv}); }
+function star(tid) { if (djOk()) return; const m = mk(S.me, tid); setMark(tid, m.s ? {s: 0} : m.l ? {s: 1} : {s: 1, l: 1}); }
+function addToSet(sid, tid) { const s = S.data.sets[sid]; if (!s || !(djOk() || needMe())) return; const max = Math.max(0, ...Object.values(s.items || {}).filter(Boolean).map(v => v.pos || 0)); commit('sets/' + sid, 'patch', {items: {[tid]: {pos: max + 1, by: S.me || 'dj'}}}); }
 function removeFromSet(sid, tid) { commit('sets/' + sid, 'patch', {items: {[tid]: null}}); }
 function createSet(name) { const sid = rid('s'), max = Math.max(0, ...setList().map(s => s.pos)); commit('sets/' + sid, 'set', {name, pos: max + 1, items: {}, at: Date.now()}); return sid; }
 function moveInSet(sid, tid, beforeTid) {
@@ -572,9 +593,9 @@ function draw() {
   const pl = S.tab === 'playlists' && S.plId ? setList().find(x => x.id === S.plId && x.frame) : null;
   const ned = S.tab === 'notes' && S.noteId;
   const mo = S.tab === 'moments' && S.moId ? momList().find(x => x.id === S.moId) || {gone: true, name: 'Moment'} : null;
-  const deep = c || S.tab === 'admin' || (S.tab === 'notes' && !ned);   // inside a crate, Notes or Manage crates, Crates is the way back; inside a playlist, Playlists is; inside a note, Notes is
+  const deep = c || S.tab === 'admin' || S.tab === 'dj' || (S.tab === 'notes' && !ned);   // inside a crate, Notes or Manage crates, Crates is the way back; inside a playlist, Playlists is; inside a note, Notes is
   // one dropdown for Crates, Playlists and Likes; inside a crate or playlist a back arrow sits beside it and the button names where you are
-  const here = c ? c.name : pl ? pl.name : mo ? mo.name : ned ? 'Note' : {crates: 'Crates', playlists: 'Playlists', moments: 'Moments', starred: 'Likes', admin: 'Manage crates', notes: 'Notes'}[S.tab] || 'Crates';
+  const here = c ? c.name : pl ? pl.name : mo ? mo.name : ned ? 'Note' : {crates: 'Crates', playlists: 'Playlists', moments: 'Moments', starred: 'Likes', admin: 'Manage crates', notes: 'Notes', dj: 'DJ mode'}[S.tab] || 'Crates';
   const back = deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : mo ? ['#moments', 'Moments'] : ned ? ['#notes', 'Notes'] : null;
   if (S.tab === 'notes') $('#notesb').setAttribute('aria-current', 'page'); else $('#notesb').removeAttribute('aria-current');
   setHTML($('#lead'), (back ? `<a class="bk" href="${back[0]}" aria-label="Back to ${back[1]}">‹</a>` : '') +
@@ -583,11 +604,12 @@ function draw() {
   const on = ['crates', 'playlists', 'moments', 'starred'].includes(S.tab) ? S.tab : '';
   setHTML($('#navpop'), [['crates', 'Crates'], ['playlists', 'Playlists'], ['moments', 'Moments'], ['starred', 'Likes']].map(([k, l]) => `<a href="#${k}"${on === k ? ' aria-current="page"' : ''}>${l}</a>`).join(''));
   const me = LS.find(l => l.id === S.me);
-  setHTML($('#who'), `<span>${me ? esc([...me.name][0].toUpperCase()) : 'Who?'}</span>`);
-  $('#who').classList.toggle('wide', !me);
-  $('#who').setAttribute('aria-label', me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
+  const dj = S.me === 'dj';
+  setHTML($('#who'), `<span>${dj ? 'DJ' : me ? esc([...me.name][0].toUpperCase()) : 'Who?'}</span>`);
+  $('#who').classList.toggle('wide', !me || dj);
+  $('#who').setAttribute('aria-label', dj ? 'DJ mode. Switch to T or M.' : me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
   drawSync(); drawBanner();
-  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'notes') ned ? drawNoteEd() : drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (S.tab === 'moments') mo ? drawMoment(mo) : drawMoments(); else if (c) drawCrate(c); else drawCrates();
+  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'dj') drawDJ(); else if (S.tab === 'notes') ned ? drawNoteEd() : drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (S.tab === 'moments') mo ? drawMoment(mo) : drawMoments(); else if (c) drawCrate(c); else drawCrates();
   drawPlayer();
 }
 function syncState() {
@@ -608,7 +630,7 @@ function drawBanner() {
   setHTML($('#banner'), h);
 }
 function marksHTML(tid) {
-  return (hasNote(tid) ? `<span class="o" title="Has notes"><span class="sr">has notes</span>${IC.note}</span>` : '') + LS.map(l => { const m = mk(l.id, tid); if (!m.v && !m.s) return '';
+  return (isFav(tid) ? `<span class="o fv" title="DJ favorite"><span class="sr">DJ favorite</span>${IC.heart}</span>` : '') + (hasNote(tid) ? `<span class="o" title="Has notes"><span class="sr">has notes</span>${IC.note}</span>` : '') + LS.map(l => { const m = mk(l.id, tid); if (!m.v && !m.s) return '';
     const w = [m.v === 1 ? 'upvoted' : m.v === -1 ? 'downvoted' : '', m.s ? 'starred' : ''].filter(Boolean).join(', '), who = l.id === S.me ? 'You' : l.name;
     return `<span class="o${l.id === S.me ? ' me' : ''}" style="--k:${l.color}" title="${esc(who)}: ${w}"><span class="sr">${esc(who)}: ${w}</span>${m.v === 1 ? IC.up : m.v === -1 ? IC.down : ''}${m.s ? IC.star : ''}</span>`; }).join('');
 }
@@ -833,15 +855,17 @@ function saveNote() { clearTimeout(noteTimer); noteTimer = 0; const el = $('#not
 let LV = {key: '', ids: []};   // the Likes view on screen, for its Play button
 function drawStarred() {
   ensure('starred', `<div class="chips" id="s-chips"></div><div class="filt" id="s-tools"></div><ul class="list" id="s-list" data-list></ul>`);
-  const sl = setList().filter(s => !s.frame); let key = S.setId || '@both';
+  const sl = setList().filter(s => !s.frame); let key = S.setId || (S.me === 'dj' ? '@fav' : '@both');
   const cur = key[0] === '@' ? null : sl.find(s => s.id === key) || null; if (key[0] !== '@' && !cur) key = '@both';
   S.setId = key[0] === '@' ? key : cur.id;
   const vis = []; for (const c of crateList()) for (const t of c.tracks) vis.push(t);
   const likes = (lid, tid) => { const m = mk(lid, tid); return m.v === 1 || !!m.s; };   // a like is an upvote or a star
-  const views = [{key: '@both', name: 'Both like', list: vis.filter(t => WHO.every(([id]) => likes(id, t.id))), empty: 'Nothing you both like yet. Upvote or star tracks, and the ones you agree on collect here.'},
-    ...(S.me ? [{key: '@mine', name: 'My likes', list: vis.filter(t => likes(S.me, t.id)), empty: 'You haven’t upvoted or starred anything yet.'}] : []),
+  const dj = S.me === 'dj', fl = vis.filter(t => isFav(t.id)).sort((a, b) => S.data.dj.favs[b.id] - S.data.dj.favs[a.id]);
+  const views = [...(dj || fl.length ? [{key: '@fav', name: 'DJ favorites', list: fl, empty: 'No favorites yet. In DJ mode, press ♥ in the player (or swipe right) to keep a song for a set.'}] : []),
+    {key: '@both', name: 'Both like', list: vis.filter(t => WHO.every(([id]) => likes(id, t.id))), empty: 'Nothing you both like yet. Upvote or star tracks, and the ones you agree on collect here.'},
+    ...(S.me && !dj ? [{key: '@mine', name: 'My likes', list: vis.filter(t => likes(S.me, t.id)), empty: 'You haven’t upvoted or starred anything yet.'}] : []),
     ...WHO.filter(([id]) => id !== S.me).map(([id, name]) => ({key: '@l:' + id, name: name + ' likes', list: vis.filter(t => likes(id, t.id)), empty: `${name} hasn’t upvoted or starred anything yet.`})),
-    ...(otherWho() ? [{key: '@catch', name: 'Catch up', list: catchIds().map(id => TI.get(id).t), empty: `You’ve heard everything ${otherWho().name} likes.`}] : []),
+    ...(otherWho() && !dj ? [{key: '@catch', name: 'Catch up', list: catchIds().map(id => TI.get(id).t), empty: `You’ve heard everything ${otherWho().name} likes.`}] : []),
     {key: '@split', name: 'Split', list: vis.filter(t => isSplit(t.id)), empty: 'No split decisions. When one of you likes a song the other voted down, it lands here to talk over.'},
   ];   // starred tracks are a quick filter on the Crates page
   const view = cur ? null : views.find(v => v.key === key) || views[0];   // e.g. after switching listener, "T likes" falls back to Both like
@@ -906,7 +930,7 @@ function drawPlaylist(s) {
 
 /* ---------- moments: the few songs the day hangs on, from the music frame. Each of you picks one song per moment; it locks once you agree ----------
    moments/{id} = {name, time, what, pos, kind?: 'dnp', c: {key: {tid} | {url?, label?} + {by, at}}, pick: {listener: key}}. A crate song's key is k<track id>; anything else is u<hash> */
-const WED_DAY = new Date(2027, 7, 28);
+const wedDay = () => { const v = String(S.data.moments?.day?.date || ''), m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };   // the date lives in the shared data (moments/day), not in this public page
 const MOM_FRAME = [
   ['processional', 'Processional', '3:00', 'Brings in the wedding party, then the two of you.'],
   ['handfasting', 'Handfasting', '3:00–3:20', 'Plays softly under the ribbon wrapping. Stops for the vows.'],
@@ -935,13 +959,13 @@ function momStatus(m, st) {
   if (st.picks.some(p => p.c)) return st.picks.map(p => `${pickWho(p)}: ${p.c ? candName(p.c) : 'no pick yet'}`).join(' · ');
   return st.cands.length ? `${plural(st.cands.length, 'song')}, no picks yet` : 'No songs yet';
 }
-const daysLeft = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((WED_DAY - t) / 864e5); };
+const daysLeft = () => { const w = wedDay(); if (!w) return null; const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((w - t) / 864e5); };
 function momSeed() { if (!needMe()) return; MOM_FRAME.forEach(([id, name, time, what, kind], i) => commit('moments/' + id, 'patch', {name, time, what, pos: i + 1, ...(kind ? {kind} : {})})); }   // a patch, so pressing it twice changes nothing
 function momAdd(mid, cand) {
-  const m = S.data.moments[mid]; if (!m || !needMe()) return false;
+  const m = S.data.moments[mid]; if (!m || !(djOk() || needMe())) return false;
   const k = cand.tid ? 'k' + cand.tid : 'u' + cyrb53(fold(cand.url || cand.label)).toString(36);
   if (m.c?.[k]) { toast('That song is already in this moment.'); return false; }
-  commit('moments/' + mid, 'patch', {c: {[k]: {...cand, by: S.me, at: Date.now()}}}); return true;
+  commit('moments/' + mid, 'patch', {c: {[k]: {...cand, by: djOk() ? 'dj' : S.me, at: Date.now()}}}); return true;
 }
 function momRemove(mid, k) {   // a pick on the song goes with it
   const m = S.data.moments[mid]; if (!m) return; const pick = {};
@@ -956,7 +980,7 @@ function momAddText(mid, text) {   // a name, a link, or both. A YouTube link to
   return momAdd(mid, u ? {url: u, label} : {label});
 }
 function momPick(mid, k) {
-  if (!needMe()) return; const m = S.data.moments[mid]; if (!m) return; const was = momState(momList().find(x => x.id === mid)).locked;
+  if (djOk()) return toast('Picks are T’s and M’s. Leave DJ mode to pick.'); if (!needMe()) return; const m = S.data.moments[mid]; if (!m) return; const was = momState(momList().find(x => x.id === mid)).locked;
   commit('moments/' + mid, 'patch', {pick: {[S.me]: m.pick?.[S.me] === k ? '' : k}});
   const now = momState(momList().find(x => x.id === mid)).locked; if (now && !was) toast(`Locked: ${candName(now)} for ${m.name}.`);
 }
@@ -964,7 +988,7 @@ function drawMoments() {
   ensure('moments', `<div class="head"><h1>Moments</h1><p class="sm" id="mo-sub"></p><span class="bar" id="mo-bar" hidden><i></i></span><div class="acts" id="mo-acts"></div></div><ul class="list" id="mo-list"></ul>`);
   if (S.loading) return setHTML($('#mo-list'), `<li class="empty mut">Connecting…</li>`);
   const ms = momList(), real = ms.filter(m => !m.dnp), sts = new Map(ms.map(m => [m.id, momState(m)])), nl = real.filter(m => sts.get(m.id).locked).length, d = daysLeft();
-  $('#mo-sub').textContent = ['Aug 28, 2027', d > 0 ? plural(d, 'day') + ' to go' : d === 0 ? 'today' : '', real.length ? `${nl} of ${real.length} locked` : ''].filter(Boolean).join(' · ');
+  $('#mo-sub').textContent = [wedDay()?.toLocaleDateString([], {month: 'short', day: 'numeric', year: 'numeric'}) || '', d > 0 ? plural(d, 'day') + ' to go' : d === 0 ? 'today' : '', real.length ? `${nl} of ${real.length} locked` : ''].filter(Boolean).join(' · ');
   $('#mo-bar').hidden = !real.length; $('#mo-bar i').style.width = (real.length ? Math.round(nl / real.length * 100) : 0) + '%';
   setHTML($('#mo-acts'), ms.length ? `<button class="btn" data-act="mo-new" data-fk="mn">+ New moment</button>` : '');
   if (!ms.length) return setHTML($('#mo-list'), `<li class="empty"><p>The few songs the day hangs on: the processional, your first dance, the last dance. Add songs to each one, each of you picks one, and it locks once you agree.</p><button class="btn pri" data-act="mo-seed" data-fk="ms">Add the day’s moments</button></li>`);
@@ -974,8 +998,8 @@ function drawMoments() {
 function candHTML(m, c, st) {
   const e = c.tid && TI.get(c.tid), by = LS.find(l => l.id === c.by), mine = m.pick[S.me] === c.k, k = esc(c.k);
   const others = st.picks.filter(p => p.l !== S.me && p.c?.k === c.k).map(p => `<span class="pkd" style="--k:${LS.find(l => l.id === p.l)?.color || 'currentColor'}">♥ ${esc(p.name)}</span>`).join('');
-  const sub = [e ? esc(e.t.a) : '', e ? esc(S.data.crates[e.c]?.name || '') : c.url ? esc(linkSrc(c.url)) : 'not in a crate', e && e.t.d ? fmt(e.t.d) : '', by ? 'added by ' + esc(whoName(by)) : ''].filter(Boolean).join(' · ');
-  const bar = `<div class="cbar">${m.dnp ? '' : `<button class="pk" data-act="mo-pick" data-k="${k}" data-fk="pk${k}" aria-pressed="${mine}">${mine ? '♥ My pick' : '♡ Pick'}</button>${others}`}${c.url ? `<a class="lnk" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(linkSrc(c.url))} ↗</a>` : ''}<span class="sp"></span><button class="lnk" data-act="mo-rm" data-k="${k}" data-fk="rm${k}">Remove</button></div>`;
+  const sub = [e ? esc(e.t.a) : '', e ? esc(S.data.crates[e.c]?.name || '') : c.url ? esc(linkSrc(c.url)) : 'not in a crate', e && e.t.d ? fmt(e.t.d) : '', c.by === 'dj' ? 'added by DJ' : by ? 'added by ' + esc(whoName(by)) : ''].filter(Boolean).join(' · ');
+  const bar = `<div class="cbar">${m.dnp ? '' : djOk() ? st.picks.filter(p => p.c?.k === c.k).map(p => `<span class="pkd" style="--k:${LS.find(l => l.id === p.l)?.color || 'currentColor'}">♥ ${esc(p.name)}</span>`).join('') : `<button class="pk" data-act="mo-pick" data-k="${k}" data-fk="pk${k}" aria-pressed="${mine}">${mine ? '♥ My pick' : '♡ Pick'}</button>${others}`}${c.url ? `<a class="lnk" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(linkSrc(c.url))} ↗</a>` : ''}<span class="sp"></span><button class="lnk" data-act="mo-rm" data-k="${k}" data-fk="rm${k}">Remove</button></div>`;
   if (e) return rowHTML(e.t, sub).replace('<li class="t', '<li class="t cand').replace(/<\/li>$/, bar + '</li>');
   return `<li class="cand"><div class="row"><i class="h" style="visibility:hidden"></i><span class="g"><span class="tn">${esc(candName(c))}</span><span class="sm mut">${sub}</span></span></div>${bar}</li>`;
 }
@@ -1001,6 +1025,68 @@ function drawMoment(m) {
   const hits = w.length ? crateList().flatMap(cr => cr.tracks.filter(t => matches(t, cr.name, w)).map(t => ({t, cr}))).slice(0, 8) : [];
   setHTML($('#mo-res'), hits.map(({t, cr}) => `<li><button class="row" data-act="mo-add" data-tid="${esc(t.id)}" data-fk="ma${esc(t.id)}"${have.has(t.id) ? ' disabled' : ''}><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), esc(cr.name)].filter(Boolean).join(' · ')}</span></span><span class="sm">${have.has(t.id) ? 'Added' : '+ Add'}</span></button></li>`).join('')
     || (w.length ? `<li class="empty mut">No song in the crates matches. Add it by name or link below.</li>` : ''));
+}
+
+/* ---------- DJ mode: the run of show for whoever plays the day. Opens with the Manage crates code, typed anywhere on a keyboard or entered from the menu ----------
+   Block by block: the moment songs that go there, then the chosen playlist's tracks with key and BPM, flagging awkward key or tempo jumps. Do not play sits on top. Prints clean. */
+const DJ_KEY = 'ca:dj', djOk = () => ls.get(DJ_KEY) === '1';
+const codeOk = async code => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(code || '').trim())))].map(b => b.toString(16).padStart(2, '0')).join('') === ADM_HASH;   // the same code as Manage crates, kept only as a hash
+async function djUnlock(code) { if (!await codeOk(code)) { toast('Wrong code.', 'warn'); return false; } djOn(); return true; }
+function djOn() { ls.set(DJ_KEY, '1'); S.me = 'dj'; reindex(); toast('DJ mode. Favorite with ♥; T’s and M’s likes stay as they are.'); }
+function djLeave(quiet) { ls.del(DJ_KEY); S.me = ls.get('ca:me') || null; reindex(); if (S.tab === 'dj') location.hash = '#crates'; if (!quiet) toast('Left DJ mode.'); render(); }
+const isFav = tid => !!S.data.dj?.favs?.[tid];
+function fav(tid) { if (!tid || !TI.has(tid)) return; const on = !isFav(tid); commit('dj/favs', 'patch', {[tid]: on ? Date.now() : 0}); toast((on ? '♥ Favorite: ' : 'Not a favorite: ') + TI.get(tid).t.t); }
+async function openDJ() { closeDlg('d-menu'); if (!djOk()) { const c = await askText('DJ code', '', 'Open'); if (c === null || !await djUnlock(c)) return; } location.hash = '#dj'; render(); }
+const kbOf = tid => { const e = TI.get(tid), v = e && String(S.data.crates[e.c]?.kb?.[tid] || ''), m = v.match(/^(\d{1,2}[AB])\/(\d{2,3})$/); return m ? {k: m[1], b: +m[2]} : null; };   // crates/{id}.kb = {track: "9B/126"}, from the MP3s' names
+const camelot = k => { const m = k && k.match(/^(\d{1,2})([AB])$/); return m ? {n: +m[1], l: m[2]} : null; };
+function keyJump(a, b) {   // mixes badly: not the same key, a step round the wheel, or the same number's other letter
+  const x = camelot(a), y = camelot(b); if (!x || !y) return false;
+  const d = Math.min((x.n - y.n + 12) % 12, (y.n - x.n + 12) % 12);
+  return !(d === 0 || (d === 1 && x.l === y.l));
+}
+const tempoJump = (a, b) => { if (!a || !b) return false; const r = Math.max(a, b) / Math.min(a, b); return r > 1.08 && Math.abs(r - 2) > 0.16; };   // over 8% apart, unless it's double time
+const DJ_MOM = {processional: 'Processional', handfasting: 'Handfasting', recessional: 'Recessional', 'first-dance': 'First dance', 'parent-dances': 'First dance', cake: 'Sunset & dessert', sunset: 'Sunset & dessert', 'last-dance': 'Last dance', farewell: 'Farewell'};
+function winMin(time) {   // "2:30–3:00" -> 30 minutes; one time alone has no window
+  const m = String(time).match(/(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/); if (!m) return 0;
+  let a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4]; if (b <= a) b += 12 * 60; return b - a;
+}
+function djRow(t, n, prev) {
+  const kb = kbOf(t.id), pk = prev && kbOf(prev), on = t.id === P.id, id = esc(t.id);
+  const warn = [pk && kb && keyJump(pk.k, kb.k) ? 'key' : '', pk && kb && tempoJump(pk.b, kb.b) ? 'tempo' : ''].filter(Boolean);
+  return `<li class="t dj${on ? ' on' : ''}" data-t="${id}"><button class="row" data-act="pick" data-fk="dj${id}"${on ? ' aria-current="true"' : ''}><span class="dn">${n}</span><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), t.d ? fmt(t.d) : ''].filter(Boolean).join(' · ')}${warn.length ? ` <span class="tag jw">⚠ ${warn.join(' + ')} jump</span>` : ''}</span></span><span class="kb">${kb ? `<b>${esc(kb.k)}</b><span>${kb.b}</span>` : '<span>–</span>'}</span></button></li>`;
+}
+function djMomHTML(m) {
+  const st = momState(m), c = st.locked, e = c && c.tid && TI.get(c.tid);
+  const what = c ? `<b>${esc(candName(c))}</b>${c.url ? ` <a class="lnk" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(linkSrc(c.url))} ↗</a>` : ''}` : `<span>Not decided yet${st.picks.some(p => p.c) ? ': ' + esc(st.picks.map(p => `${p.name} wants ${p.c ? candName(p.c) : 'nothing yet'}`).join(', ')) : ''}</span>`;
+  const kb = e && kbOf(c.tid);
+  return `<li class="djm${c ? ' lk' : ''}"${e ? ` data-t="${esc(c.tid)}"` : ''}><span class="sm">${esc(m.name)}${m.time ? ' · ' + esc(m.time) : ''}</span>${e ? `<button class="lnk djp" data-act="pick">${IC.play} ${what}</button>` : what}${kb ? `<span class="kb"><b>${esc(kb.k)}</b><span>${kb.b}</span></span>` : ''}</li>`;
+}
+function drawDJ() {
+  if (!djOk()) {
+    ensure('dj-lock', `<div class="head"><h1>DJ mode</h1></div><form class="dlg" id="dj-form"><label class="sm" for="dj-code">Code</label><div class="inl"><input type="password" id="dj-code" inputmode="numeric" autocomplete="off"><button class="btn pri" type="submit">Open</button></div></form>`);
+    return;
+  }
+  ensure('dj', `<div class="head"><h1>DJ mode</h1><p class="sm" id="dj-sub"></p><div class="acts dj-tools"><select id="dj-pl" aria-label="Playlist to play"></select><button class="btn" data-act="dj-print" data-fk="djpr">Print</button><button class="btn" data-act="dj-lock" data-fk="djl">Leave DJ mode</button></div></div><div id="dj-body"></div>`);
+  if (S.loading) return setHTML($('#dj-body'), `<div class="empty mut">Connecting…</div>`);
+  const pls = playlists(); let pid = ls.get('ca:djpl'); if (!pls.some(p => p.id === pid)) pid = pls[0]?.id || '';
+  const sel = $('#dj-pl'); setHTML(sel, pls.map(p => `<option value="${esc(p.id)}"${p.id === pid ? ' selected' : ''}>${esc(p.name)}${p.about ? ' – ' + esc(p.about) : ''}</option>`).join('') || '<option>No playlists yet</option>'); sel.value = pid;
+  const pl = pls.find(p => p.id === pid), ms = momList(), dnp = ms.filter(m => m.dnp).flatMap(m => candList(m));
+  const items = pl ? setOrder(pl) : [], dur = items.reduce((a, i) => a + (TI.get(i.tid).t.d || 0), 0), w = wedDay();
+  const real = ms.filter(m => !m.dnp), locked = real.filter(m => momState(m).locked).length, withKb = items.filter(i => kbOf(i.tid)).length;
+  $('#dj-sub').textContent = [w ? w.toLocaleDateString([], {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'}) : '', pl ? `${plural(items.length, 'track')} · ${fmtLong(dur)}` : '', real.length ? `${locked} of ${real.length} moments locked` : '', items.length && withKb < items.length ? `key and BPM for ${withKb}` : ''].filter(Boolean).join(' · ');
+  let h = dnp.length ? `<section class="djdnp"><h2 class="sec">Do not play</h2><ul class="list">${dnp.map(c => `<li class="row">${esc(candName(c))}</li>`).join('')}</ul></section>` : '';
+  const frame = pl?.frame?.length ? pl.frame : WED_FRAME, gs = pl ? blockGroups(pl, items) : frame.map(b => ({g: b.g, time: b.time, items: []}));
+  const placed = new Set(); let n = 0, prev = null;
+  h += `<ul class="list" data-list>` + gs.map((b, i) => {
+    const moms = ms.filter(m => !m.dnp && DJ_MOM[m.id] === b.g); moms.forEach(m => placed.add(m.id));
+    const d = b.items.reduce((a, x) => a + (TI.get(x.tid).t.d || 0), 0), win = winMin(b.time);
+    const fit = win && d ? ` · ${fmtLong(d)} for ${win} min${d / 60 > win * 1.15 ? ' <b>(long)</b>' : d / 60 < win * 0.85 ? ' <b>(short)</b>' : ''}` : d ? ' · ' + fmtLong(d) : '';
+    return `<li class="sec blk djb" id="sec-${i}"><span>${esc(blkLabel(b, i))}</span><span>${esc(b.time)}${fit}</span></li>` + moms.map(djMomHTML).join('') +
+      b.items.map(x => { const t = TI.get(x.tid).t, r = djRow(t, ++n, prev); prev = t.id; return r; }).join('');
+  }).join('') + `</ul>`;
+  const rest = ms.filter(m => !m.dnp && !placed.has(m.id));
+  if (rest.length) h += `<h2 class="sec">Other moments</h2><ul class="list" data-list>${rest.map(djMomHTML).join('')}</ul>`;
+  setHTML($('#dj-body'), h);
 }
 
 /* ---------- manage: switch crates and tracks on or off for everyone. The password keeps the page out of the way; it is not security, since the page's code is public ---------- */
@@ -1177,14 +1263,14 @@ function drawPlayer() {
   setHTML(ctl, `<button class="pb" data-act="prev" data-fk="p-b" aria-label="Back to the start. Twice for the previous track.">${IC.prev}</button>
     <button class="pb play" data-act="toggle" data-fk="p-t" aria-label="${idle ? 'Play' : 'Pause'}">${idle ? IC.play : IC.pause}</button>
     <button class="pb" data-act="next" data-fk="p-n" aria-label="Next track">${IC.next}</button>
-    <button class="pb" data-act="cycle-heard" data-fk="p-h" aria-label="${heardWord(m.l)}. Change listened status." title="${heardWord(m.l)}"><i class="h h${m.l || 0}"></i></button>
+    ${S.me === 'dj' ? `<button class="pb" data-act="fav" data-fk="p-f" aria-pressed="${isFav(P.id)}" aria-label="DJ favorite" title="Favorite (F)">${IC.heart}</button><span class="sp"></span>` : `<button class="pb" data-act="cycle-heard" data-fk="p-h" aria-label="${heardWord(m.l)}. Change listened status." title="${heardWord(m.l)}"><i class="h h${m.l || 0}"></i></button>
     <span class="sp"></span>
     <button class="pb" data-act="up" data-fk="p-u" aria-pressed="${m.v === 1}" aria-label="Upvote">${IC.up}</button>
     <button class="pb" data-act="down" data-fk="p-d" aria-pressed="${m.v === -1}" aria-label="Downvote">${IC.down}</button>
-    <button class="pb" data-act="star" data-fk="p-s" aria-pressed="${!!m.s}" aria-label="Star">${IC.star}</button>
+    <button class="pb" data-act="star" data-fk="p-s" aria-pressed="${!!m.s}" aria-label="Star">${IC.star}</button>`}
     <button class="pb${hasNote(P.id) ? ' has' : ''}" data-act="note" data-fk="p-no" aria-label="Notes on this track${hasNote(P.id) ? ' (has notes)' : ''}">${IC.note}</button>
     <button class="pb" data-act="addto" data-fk="p-a" aria-pressed="${setsOf(P.id).length > 0 || momList().some(x => x.c['k' + P.id])}" aria-label="Add to a moment, final crate or playlist">${IC.plus}</button>`);
-  $('#player .pt').title = 'Swipe right to like, left to pass';
+  $('#player .pt').title = S.me === 'dj' ? 'Swipe right to favorite, left to skip' : 'Swipe right to like, left to pass';
   drawTime(); drawNoteDlg(); drawMedia(e, idle);
 }
 let seeking = false;
@@ -1205,6 +1291,7 @@ function drawMedia(e, idle) {
 }
 /* swipe the player's title: right likes the song, left passes on it (a downvote), and either one moves on */
 function swipeVote(v) {
+  if (P.id && djOk()) { const tid = P.id; if (v > 0 && !isFav(tid)) fav(tid); else if (v < 0) toast('Skipped: ' + TI.get(tid).t.t); advance(false); return; }   // DJ mode: right favorites, left just skips
   if (!P.id || !needMe()) return; const tid = P.id, m = mk(S.me, tid);
   if (m.v !== v) setMark(tid, m.l ? {v} : {v, l: 1});
   toast((v > 0 ? '▲ Liked: ' : '▼ Passed: ') + TI.get(tid).t.t); advance(false);
@@ -1336,7 +1423,7 @@ async function scanDurations() {   // read track lengths in the background and s
 function exportText(scope, fmtk) {
   const cl = crateList().filter(c => scope !== 'crate' || c.id === S.crateId), sl = setList(), date = new Date().toISOString().slice(0, 10);
   const cell = (l, tid) => { const m = mk(l.id, tid); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.s ? 'star' : '', m.l === 2 ? 'full listen' : m.l === 1 ? 'heard' : ''].filter(Boolean).join(', '); };
-  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets, notes: S.data.notes, moments: S.data.moments}, null, 2);
+  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets, notes: S.data.notes, moments: S.data.moments, dj: S.data.dj}, null, 2);
   if (fmtk === 'csv') {
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const head = (scope === 'final' ? ['Final crate', 'Position', 'Block'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star', l.name + ' note']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
@@ -1399,7 +1486,7 @@ function saveExport() {
 /* ---------- dialogs ---------- */
 function openWho() {
   reindex();
-  $('#who-list').innerHTML = LS.slice().sort((a, b) => a.at - b.at || natcmp(a.id, b.id)).map(l => `<button class="mi big" data-act="be" data-l="${esc(l.id)}"><span>${esc(l.name)}</span>${l.id === S.me ? '<span class="sm">listening now</span>' : ''}</button>`).join('');
+  $('#who-list').innerHTML = LS.filter(l => l.id !== 'dj').sort((a, b) => a.at - b.at || natcmp(a.id, b.id)).map(l => `<button class="mi big" data-act="be" data-l="${esc(l.id)}"><span>${esc(l.name)}</span>${l.id === S.me ? '<span class="sm">listening now</span>' : ''}</button>`).join('');
   openDlg('d-who');
 }
 function becomeListener(lid) {
@@ -1415,6 +1502,7 @@ function openMenu() {
     <div class="mi"><span>Quick listen length</span><span class="seg" role="group" aria-label="Quick listen length">${[15, 30, 60].map(n => `<button data-act="audlen" data-n="${n}" aria-pressed="${S.audLen === n}">${n}s</button>`).join('')}</span></div>
     <div class="mi"><span>Appearance<br><span class="sm">System is ${sysDark ? 'dark' : 'light'} now</span></span><span class="seg" role="group" aria-label="Appearance">${[['', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-act="theme" data-th="${v}" aria-pressed="${theme === v}">${l}</button>`).join('')}</span></div>
     <label class="mi"><span>Play the next track automatically</span><input type="checkbox" id="auto"${S.auto ? ' checked' : ''}></label>
+    <button class="mi" data-act="dj"><span>DJ mode</span><span class="sm">${djOk() ? 'on' : 'code'}</span></button>${djOk() ? `<button class="mi" data-act="dj-lock"><span>Leave DJ mode</span></button>` : ''}
     <a class="mi" href="#admin" data-act="close-menu">Manage crates</a>
     ${inCrate ? `<button class="mi warn" data-act="rm-crate">Remove this crate</button>` : ''}`;
   openDlg('d-menu');
@@ -1541,7 +1629,7 @@ const ACT = {
   gfilter: el => { S.gf = el.dataset.f; render(); },
   sfilter: el => { S.setId = el.dataset.s || null; render(); },
   audlen: el => { S.audLen = +el.dataset.n; ls.set('ca:audLen', S.audLen); openMenu(); render(); },
-  who: openWho, be: el => becomeListener(el.dataset.l), menu: openMenu,
+  who: openWho, be: el => { if (djOk()) djLeave(true); becomeListener(el.dataset.l); }, menu: openMenu,
   load: () => { closeDlg('d-menu'); openDlg('d-load'); },
   'pick-folder': () => { if ('webkitdirectory' in HTMLInputElement.prototype) $('#pick-folder').click(); else toast('This browser can’t open a whole folder. Use Choose files.', 'warn'); },
   'pick-files': () => $('#pick-files').click(), 'pick-list': () => $('#pick-list').click(),
@@ -1582,6 +1670,10 @@ const ACT = {
   'pl-new': async () => { const n = await askText('New playlist', 'Playlist ' + (playlists().length + 1), 'Create'); if (!n) return;
     const sid = rid('s'), max = Math.max(0, ...setList().map(s => s.pos)); commit('sets/' + sid, 'set', {name: n, pos: max + 1, items: {}, at: Date.now(), frame: WED_FRAME}); location.hash = '#playlist-' + encodeURIComponent(sid); },
   'pl-rename': async () => { const id = S.plId, s = S.data.sets[id], n = s && await askText('Rename', s.name); if (n && n !== s.name) commit('sets/' + id, 'patch', {name: n}); },
+  dj: openDJ,
+  'dj-print': () => print(),
+  'dj-lock': () => djLeave(),
+  fav: () => fav(P.id),
   'mo-seed': momSeed,
   'mo-new': async () => { if (!needMe()) return; const n = await askText('New moment', '', 'Create'); if (!n) return;
     const id = rid('m'), pos = Math.max(0, ...momList().filter(m => !m.dnp).map(m => m.pos)) + 1; commit('moments/' + id, 'set', {name: n, time: '', what: '', pos, c: {}, pick: {}}); location.hash = '#moment-' + encodeURIComponent(id); },
@@ -1589,7 +1681,7 @@ const ACT = {
   'mo-del': async () => { const id = S.moId, m = S.data.moments[id]; if (m && await confirmDlg('Delete this moment?', `“${m.name}” and its songs and picks are deleted for everyone. The songs stay in their crates.`, 'Delete')) { commit('moments/' + id, 'delete'); location.hash = '#moments'; } },
   'mo-add': el => { if (momAdd(S.moId, {tid: el.dataset.tid})) toast('Added.'); },
   'mo-pick': el => momPick(S.moId, el.dataset.k),
-  'mo-rm': async el => { const id = S.moId, m = S.data.moments[id], k = el.dataset.k; if (!m || !needMe()) return;
+  'mo-rm': async el => { const id = S.moId, m = S.data.moments[id], k = el.dataset.k; if (!m || !(djOk() || needMe())) return;
     const others = Object.entries(m.pick || {}).filter(([l, v]) => v === k && l !== S.me).map(([l]) => LS.find(x => x.id === l)?.name || l);
     if (others.length && !await confirmDlg('Remove this song?', `${others.join(' and ')} picked it. Removing it takes their pick away too.`, 'Remove')) return;
     momRemove(id, k); },
@@ -1607,6 +1699,7 @@ document.addEventListener('change', e => {
   else if (t.dataset.ac) admCrate(t.dataset.ac, t.checked);
   else if (t.dataset.at) admTracks(t.dataset.c, t.checked, t.dataset.at);
   else if (t.id === 'ne-crate') { const n = NE.last; if (n && n.id.startsWith('n:') && n.by === S.me) commit('notes/' + n.id.slice(2), 'patch', {cid: t.value, up: Date.now()}); }
+  else if (t.id === 'dj-pl') { ls.set('ca:djpl', t.value); render(); }
   else if (t.dataset.mom) { if (t.checked) momAdd(t.dataset.mom, {tid: P.id}); else momRemove(t.dataset.mom, 'k' + P.id); }
   else if (t.closest('#at-list') && t.dataset.set) { if (t.checked) addToSet(t.dataset.set, P.id); else removeFromSet(t.dataset.set, P.id); }
   else if (t.id === 'pick-list') { const f = t.files[0]; if (f) f.text().then(importList, () => toast('That file couldn’t be read.', 'warn')); t.value = ''; }
@@ -1623,6 +1716,7 @@ addEventListener('pagehide', () => { saveNote(); saveNow('gnote-mine'); saveNow(
 $('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v && !txEmpty) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
 document.addEventListener('submit', e => { if (e.target.id !== 'mo-form') return; e.preventDefault(); const i = $('#mo-txt'); if (momAddText(S.moId, i.value)) i.value = ''; else if (!i.value.trim()) i.focus(); });
+document.addEventListener('submit', async e => { if (e.target.id !== 'dj-form') return; e.preventDefault(); if (await djUnlock($('#dj-code').value)) render(); else $('#dj-code').select(); });
 document.addEventListener('submit', e => { if (e.target.id !== 'adm-form') return; e.preventDefault(); admUnlock($('#adm-pw').value); });
 $('#at-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#at-name').value.trim(); if (!n || !needMe()) return; addToSet(createSet(n), P.id); $('#at-name').value = ''; drawAddTo(); });
 for (const d of $$('dialog[closedby="any"]')) {   // every panel gets a Close bar, so none depends on tapping outside (iPhone Safari doesn't do that by itself)
@@ -1631,16 +1725,19 @@ for (const d of $$('dialog[closedby="any"]')) {   // every panel gets a Close ba
   const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
   d.addEventListener('click', e => { if (e.target === d && outside(e, d)) d.close(); });
 }
+let keySeq = '';   // the last digits typed, for the DJ code
 document.addEventListener('keydown', e => {
   const sq = {q: 'q', cq: 'cq', nq: 'nq', 'mo-q': 'moq'}[e.target.id];
   if (e.key === 'Escape' && sq && e.target.value) { e.preventDefault(); e.target.value = S[sq] = ''; render(); return; }
   if (e.key === 'Enter' && sq) { e.target.blur(); return; }   // closes the phone keyboard to show the results   // closes the phone keyboard to show the results
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,dialog')) return;
   const k = e.key.toLowerCase();
+  if (/^\d$/.test(k)) { keySeq = (keySeq + k).slice(-4); const seq = keySeq; if (seq.length === 4) codeOk(seq).then(ok => { if (!ok || keySeq !== seq) return; keySeq = ''; if (S.tab === 'dj' && djOk()) location.hash = '#crates'; else { if (!djOk()) djOn(); location.hash = '#dj'; render(); } }); return; }   // typing the code anywhere opens DJ mode, and again closes it
   if (k === ' ') { if (!P.id || e.target.closest('button,a')) return; e.preventDefault(); toggle(); }
   else if (k === 'a') playUnheard();
   else if (!P.id) return;
   else if (k === 'k') keepListening(); else if (k === 'n') advance(false); else if (k === 'p') prevTap();
+  else if (djOk() && (k === 's' || k === 'f')) fav(P.id);
   else if (k === 'u') vote(P.id, 1); else if (k === 'd') vote(P.id, -1); else if (k === 's') star(P.id);
   else if (!P.mode) return;
   else if (k === 'arrowleft') E.seek(Math.max(0, E.time() - 10)); else if (k === 'arrowright') { const t = Math.min(E.dur(), E.time() + 10); E.seek(t); if (P.mode === 'audition' && t > P.end) keepListening(); }
@@ -1656,7 +1753,7 @@ function route() {
   else if (h.startsWith('#note-')) { S.tab = 'notes'; S.noteId = decodeURIComponent(h.slice(6)); S.crateId = null; S.plId = null; if (S.noteId !== prevNote) S.neq = ''; }
   else if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
   else if (h.startsWith('#playlist-')) { S.tab = 'playlists'; S.plId = decodeURIComponent(h.slice(10)); S.crateId = null; }
-  else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#moments' ? 'moments' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
+  else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#moments' ? 'moments' : h === '#dj' ? 'dj' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
   if (prevNote && prevNote !== S.noteId) dropIfEmpty(prevNote);
   window.scrollTo(0, 0); render();
 }
@@ -1666,7 +1763,7 @@ $('#navpop').addEventListener('click', e => { if (e.target.closest('a[aria-curre
 
 /* ---------- boot ---------- */
 async function start() {
-  S.me = ls.get('ca:me') || null;
+  S.me = djOk() ? 'dj' : ls.get('ca:me') || null;
   const conn = readConn();
   route(); draw();
   if (!conn) return startLocal();
@@ -1688,11 +1785,12 @@ async function start() {
   SharedBackend.sub('sets', m => { S.data.sets = m; });
   SharedBackend.sub('notes', m => { S.data.notes = m; });
   SharedBackend.sub('moments', m => { S.data.moments = m; });
+  SharedBackend.sub('dj', m => { S.data.dj = m; });
   render();
 }
 function startLocal() {
   S.mode = 'local'; Backend = LocalBackend;
-  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}, notes: raw.notes || {}, moments: raw.moments || {}}; } catch {}
+  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}, notes: raw.notes || {}, moments: raw.moments || {}, dj: raw.dj || {}}; } catch {}
   afterData();
 }
 applyTheme();
