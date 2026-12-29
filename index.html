@@ -203,6 +203,25 @@ details summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:upp
 .lk{border:2px solid var(--fg);padding:8px 12px;font-weight:800;font-size:13px;text-transform:uppercase;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;gap:6px;max-width:100%;overflow-wrap:anywhere;text-align:left}
 .lk.in{background:var(--fg);color:var(--bg)}
 select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg);padding:11px 12px;font:inherit;font-size:16px;border-radius:0}
+/* moments: the few songs the day hangs on; each song has a pick bar under it */
+.mos{padding:12px 14px;border:3px solid var(--fg);display:grid;gap:4px;font-weight:700}
+.mos.lk{background:var(--fg);color:var(--bg)} .mos b{font-weight:900;font-size:19px;text-transform:uppercase;letter-spacing:-.01em;overflow-wrap:anywhere}
+.mo .tag,.mos .tag{flex:none}
+.cand .row{border-bottom:0}
+.cbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:0 16px 12px 40px;border-bottom:1px solid var(--fg)}
+.cbar .sp{flex:1}
+.pk{border:2px solid var(--fg);padding:6px 12px;font-weight:800;font-size:13px;text-transform:uppercase;min-height:40px}
+.pk[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.pkd{font:700 12px var(--mono);text-transform:uppercase;color:var(--k);border:2px solid var(--k);padding:5px 8px}
+.moadd{padding:18px 16px;display:grid;gap:8px;border-top:3px solid var(--fg)}
+#mo-res{margin:0 -16px} #mo-res:empty{display:none}
+#mo-res .row:disabled{opacity:.45}
+/* swipe the player's title: right to like, left to pass */
+.p1{touch-action:pan-y;position:relative;user-select:none;-webkit-user-select:none}
+.p1 .pt{transform:translateX(var(--sx,0px))}
+.p1[data-sw]::after{position:absolute;inset:0;display:grid;place-items:center;font-weight:900;font-size:22px;letter-spacing:.04em;pointer-events:none}
+.p1[data-sw="up"]::after{content:"▲ LIKE";background:var(--fg);color:var(--bg)}
+.p1[data-sw="down"]::after{content:"▼ PASS";background:var(--warn);color:var(--bg)}
 </style>
 </head>
 <body>
@@ -269,8 +288,9 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 </form></dialog>
 
 <dialog id="d-addto" closedby="any" aria-labelledby="at-t"><div class="dlg">
-  <h2 id="at-t">Final crates</h2>
+  <h2 id="at-t">Add to</h2>
   <p id="at-track" class="sm mut"></p>
+  <div id="at-mom"></div>
   <div id="at-list"></div>
   <form id="at-form" class="inl"><input type="text" id="at-name" maxlength="60" placeholder="New crate, like Dinner" aria-label="New final crate" autocomplete="off"><button class="btn" type="submit">Add</button></form>
 </div></dialog>
@@ -323,7 +343,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 
 /* ---------- state ---------- */
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
-  data: {crates: {}, listeners: {}, marks: {}, sets: {}, notes: {}}, me: null,
+  data: {crates: {}, listeners: {}, marks: {}, sets: {}, notes: {}, moments: {}}, me: null, moId: null, moq: '',   // moId, moq: the moment open and its song search
   noteId: null, nk: 'all', nq: '', neq: '', nw: ls.get('ca:nw') || 'me',   // Notes: the note open, kind filter, search, song search in a note, whose notes
   tab: 'crates', crateId: null, plId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
   audLen: +(ls.get('ca:audLen') || 30), shuffle: ls.get('ca:shuffle') === '1', auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
@@ -477,13 +497,26 @@ function moveFramed(s, tid, dir) {   // one step up or down; at a block's edge t
 const setsOf = tid => setList().filter(s => s.items[tid]);
 function stats(c, lid) { let heard = 0, up = 0, down = 0, star = 0; const m = cmark(lid, c.id).m || {}; for (const t of c.tracks) { const x = m[t.id]; if (!x) continue; if (x.l) heard++; if (x.v === 1) up++; if (x.v === -1) down++; if (x.s) star++; } return {heard, up, down, star}; }
 const likes = (lid, tid) => { const m = mk(lid, tid); return m.v === 1 || !!m.s; };   // a like is an upvote or a star
+const isSplit = tid => { const [a, b] = WHO.map(w => w[0]); return (likes(a, tid) && mk(b, tid).v === -1) || (likes(b, tid) && mk(a, tid).v === -1); };   // one of you likes it, the other voted it down
+const otherWho = () => S.me ? LS.find(l => l.id !== S.me && isWho(l.id)) || null : null;
+function catchIds() {   // catch up: what the other one likes that you haven't heard yet, their stars first
+  const o = otherWho(); if (!o) return [];
+  const ids = crateList().flatMap(c => c.tracks.filter(t => likes(o.id, t.id) && !mk(S.me, t.id).l).map(t => t.id));
+  return ids.filter(id => mk(o.id, id).s).concat(ids.filter(id => !mk(o.id, id).s));
+}
+function playCatch() {
+  const o = otherWho(); if (!o) return needMe();
+  const q = catchIds().filter(playable); if (!q.length) return toast(`You’ve heard everything ${o.name} likes.`);
+  select(q[0], q, true, true); P.base = q; P.mix = multiCrate(q);
+  toast(`Playing ${plural(q.length, 'song')} ${o.name} likes. Swipe the player right to like, left to pass.`);
+}
 function quickFilters() {   // [key, label, test]; the ones about "me" only once a listener is picked
   const other = S.me && LS.find(l => l.id !== S.me && isWho(l.id));
   return [['all', 'All', () => true], ['unheard', 'Unheard', id => !mk(S.me, id).l],
     ...(S.me ? [['mine', 'I like', id => likes(S.me, id)]] : []),
     ...(other ? [['other', other.name + ' likes', id => likes(other.id, id)]] : []),
     ['both', 'Both like', id => WHO.every(([l]) => likes(l, id))],
-    ['split', 'Split', id => { const a = mk(WHO[0][0], id).v, b = mk(WHO[1][0], id).v; return a * b === -1; }],
+    ['split', 'Split', isSplit],
     ['starred', 'Starred', id => LS.some(l => mk(l.id, id).s)],
     ['noted', 'Has notes', id => hasNote(id)],
     ...(S.me ? [['novote', 'No vote yet', id => { const m = mk(S.me, id); return !m.v && !m.s; }], ['down', 'I voted down', id => mk(S.me, id).v === -1]] : [])];
@@ -538,22 +571,23 @@ function draw() {
   const c = S.tab === 'crates' && S.crateId ? crateList().find(x => x.id === S.crateId) : null;
   const pl = S.tab === 'playlists' && S.plId ? setList().find(x => x.id === S.plId && x.frame) : null;
   const ned = S.tab === 'notes' && S.noteId;
+  const mo = S.tab === 'moments' && S.moId ? momList().find(x => x.id === S.moId) || {gone: true, name: 'Moment'} : null;
   const deep = c || S.tab === 'admin' || (S.tab === 'notes' && !ned);   // inside a crate, Notes or Manage crates, Crates is the way back; inside a playlist, Playlists is; inside a note, Notes is
   // one dropdown for Crates, Playlists and Likes; inside a crate or playlist a back arrow sits beside it and the button names where you are
-  const here = c ? c.name : pl ? pl.name : ned ? 'Note' : {crates: 'Crates', playlists: 'Playlists', starred: 'Likes', admin: 'Manage crates', notes: 'Notes'}[S.tab] || 'Crates';
-  const back = deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : ned ? ['#notes', 'Notes'] : null;
+  const here = c ? c.name : pl ? pl.name : mo ? mo.name : ned ? 'Note' : {crates: 'Crates', playlists: 'Playlists', moments: 'Moments', starred: 'Likes', admin: 'Manage crates', notes: 'Notes'}[S.tab] || 'Crates';
+  const back = deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : mo ? ['#moments', 'Moments'] : ned ? ['#notes', 'Notes'] : null;
   if (S.tab === 'notes') $('#notesb').setAttribute('aria-current', 'page'); else $('#notesb').removeAttribute('aria-current');
   setHTML($('#lead'), (back ? `<a class="bk" href="${back[0]}" aria-label="Back to ${back[1]}">‹</a>` : '') +
-    `<button id="navb" popovertarget="navpop" aria-haspopup="true" data-fk="navb" aria-label="${esc(here)}. Go to Crates, Playlists or Likes"><span class="t">${esc(here)}</span><span class="cv" aria-hidden="true">▼</span></button>`);
+    `<button id="navb" popovertarget="navpop" aria-haspopup="true" data-fk="navb" aria-label="${esc(here)}. Go to Crates, Playlists, Moments or Likes"><span class="t">${esc(here)}</span><span class="cv" aria-hidden="true">▼</span></button>`);
   navMark(); fitNav();
-  const on = S.tab === 'crates' ? 'crates' : S.tab === 'playlists' ? 'playlists' : S.tab === 'starred' ? 'starred' : '';
-  setHTML($('#navpop'), [['crates', 'Crates'], ['playlists', 'Playlists'], ['starred', 'Likes']].map(([k, l]) => `<a href="#${k}"${on === k ? ' aria-current="page"' : ''}>${l}</a>`).join(''));
+  const on = ['crates', 'playlists', 'moments', 'starred'].includes(S.tab) ? S.tab : '';
+  setHTML($('#navpop'), [['crates', 'Crates'], ['playlists', 'Playlists'], ['moments', 'Moments'], ['starred', 'Likes']].map(([k, l]) => `<a href="#${k}"${on === k ? ' aria-current="page"' : ''}>${l}</a>`).join(''));
   const me = LS.find(l => l.id === S.me);
   setHTML($('#who'), `<span>${me ? esc([...me.name][0].toUpperCase()) : 'Who?'}</span>`);
   $('#who').classList.toggle('wide', !me);
   $('#who').setAttribute('aria-label', me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
   drawSync(); drawBanner();
-  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'notes') ned ? drawNoteEd() : drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (c) drawCrate(c); else drawCrates();
+  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'notes') ned ? drawNoteEd() : drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (S.tab === 'moments') mo ? drawMoment(mo) : drawMoments(); else if (c) drawCrate(c); else drawCrates();
   drawPlayer();
 }
 function syncState() {
@@ -600,7 +634,9 @@ function drawCrates() {
   }
   if (!cl.length) return setHTML($('#v'), Object.keys(S.data.crates).length ? `<div class="empty"><p>No crates are switched on.</p><a class="btn" href="#admin">Manage crates</a></div>` : `<div class="empty"><p>No crates yet.</p><button class="btn pri" data-act="load">Load music</button></div>`);
   const unBy = cl.map(c => c.tracks.filter(t => !mk(S.me, t.id).l).length), unAll = unBy.reduce((a, n) => a + n, 0), unC = unBy.filter(Boolean).length;
-  setHTML($('#v'), `<div class="mix"><button class="btn pri" data-act="shuffle" data-fk="mix">${IC.shuffle} Shuffle all</button><span class="sm mut">${unAll ? `${unAll} unheard, mixed from ${unC} crate${unC === 1 ? '' : 's'}` : 'Everything heard. Shuffle plays it all again.'}</span></div><ul class="list">` + cl.map(c => { const n = c.tracks.length, ms = stats(c, S.me);
+  const o = otherWho(), nc = o ? catchIds().length : 0;
+  setHTML($('#v'), `<div class="mix"><button class="btn pri" data-act="shuffle" data-fk="mix">${IC.shuffle} Shuffle all</button><span class="sm mut">${unAll ? `${unAll} unheard, mixed from ${unC} crate${unC === 1 ? '' : 's'}` : 'Everything heard. Shuffle plays it all again.'}</span></div>` +
+    (nc ? `<div class="mix catch"><button class="btn" data-act="catchup" data-fk="cu">${IC.play} Catch up</button><span class="sm">${plural(nc, 'song')} ${esc(o.name)} likes that you haven’t heard yet</span></div>` : '') + `<ul class="list">` + cl.map(c => { const n = c.tracks.length, ms = stats(c, S.me);
     const tal = LS.map(l => { const s = stats(c, l.id); return s.up || s.down || s.star ? ` <span style="color:${l.color}">▲${s.up} ▼${s.down} ★${s.star}</span>` : ''; }).join('');
     const both = c.tracks.filter(t => WHO.every(([id]) => { const m = mk(id, t.id); return m.v === 1 || m.s; })).length;
     return `<li><a class="row" href="#crate-${encodeURIComponent(c.id)}"><span class="g"><span class="cn">${esc(c.name)}</span><span class="sm mut">${ms.heard}/${n} heard${both ? ` · <b>${both} both like</b>` : ''}${tal ? ' ·' + tal : ''}</span><span class="bar"><i style="width:${n ? Math.round(ms.heard / n * 100) : 0}%"></i></span></span></a></li>`; }).join('') + `</ul>`);
@@ -794,6 +830,7 @@ function drawNoteEd() {
   setHTML($('#ne-links'), linkChips(text));
 }
 function saveNote() { clearTimeout(noteTimer); noteTimer = 0; const el = $('#note-mine'); if (!el || !S.crateId || !S.me || !S.data.crates[S.crateId]) return; const v = el.value; if (v === (cmark(S.me, S.crateId).note || '')) return; commit(`marks/${S.me}/crates/${S.crateId}`, 'patch', {note: v, nup: Date.now()}); }
+let LV = {key: '', ids: []};   // the Likes view on screen, for its Play button
 function drawStarred() {
   ensure('starred', `<div class="chips" id="s-chips"></div><div class="filt" id="s-tools"></div><ul class="list" id="s-list" data-list></ul>`);
   const sl = setList().filter(s => !s.frame); let key = S.setId || '@both';
@@ -804,6 +841,8 @@ function drawStarred() {
   const views = [{key: '@both', name: 'Both like', list: vis.filter(t => WHO.every(([id]) => likes(id, t.id))), empty: 'Nothing you both like yet. Upvote or star tracks, and the ones you agree on collect here.'},
     ...(S.me ? [{key: '@mine', name: 'My likes', list: vis.filter(t => likes(S.me, t.id)), empty: 'You haven’t upvoted or starred anything yet.'}] : []),
     ...WHO.filter(([id]) => id !== S.me).map(([id, name]) => ({key: '@l:' + id, name: name + ' likes', list: vis.filter(t => likes(id, t.id)), empty: `${name} hasn’t upvoted or starred anything yet.`})),
+    ...(otherWho() ? [{key: '@catch', name: 'Catch up', list: catchIds().map(id => TI.get(id).t), empty: `You’ve heard everything ${otherWho().name} likes.`}] : []),
+    {key: '@split', name: 'Split', list: vis.filter(t => isSplit(t.id)), empty: 'No split decisions. When one of you likes a song the other voted down, it lands here to talk over.'},
   ];   // starred tracks are a quick filter on the Crates page
   const view = cur ? null : views.find(v => v.key === key) || views[0];   // e.g. after switching listener, "T likes" falls back to Both like
   if (view) key = S.setId = view.key;
@@ -822,7 +861,9 @@ function drawStarred() {
           return `<li class="sec blk"><span>${esc(b.g)}${b.time ? ' · ' + esc(b.time) : ''}</span><span class="mut">${b.items.length ? `${b.items.length} track${b.items.length === 1 ? '' : 's'}${d ? ' · ' + fmtLong(d) : ''}` : 'Nothing yet'}</span></li>` + b.items.map(i => row(i, n++)).join(''); }).join('')
       : items.map(row).join(''));
   } else {
-    $('#s-tools').hidden = true;
+    LV = {key: view.key, ids: view.list.map(t => t.id)};
+    $('#s-tools').hidden = !view.list.length;
+    setHTML($('#s-tools'), `<span class="mut">${plural(view.list.length, 'track')}${view.key === '@catch' && view.list.length > 1 ? ', their stars first' : ''}</span><button data-act="s-play" data-fk="st-p">Play</button>`);
     setHTML($('#s-list'), view.list.length ? view.list.map(t => rowHTML(t, [esc(t.a), cname(t.id), ...setsOf(t.id).map(s => esc(s.name))].filter(Boolean).join(' · '))).join('')
       : `<li class="empty mut">${esc(view.empty)}</li>`);
   }
@@ -861,6 +902,105 @@ function drawPlaylist(s) {
   setHTML($('#pl-tracks'), gs.map((b, i) => { const d = b.items.reduce((a, x) => a + len(x), 0);
     return `<li class="sec blk" id="sec-${i}"><span>${esc(blkLabel(b, i))}</span><span class="mut">${[b.time, b.items.length ? plural(b.items.length, 'track') : 'nothing yet', d ? fmtLong(d) : ''].filter(Boolean).map(esc).join(' · ')}</span></li>` +
       b.items.map(x => { const t = TI.get(x.tid).t; return rowHTML(t, `${n + 1} · ${esc(t.a)}`, ordHTML(n++, items.length)); }).join(''); }).join(''));
+}
+
+/* ---------- moments: the few songs the day hangs on, from the music frame. Each of you picks one song per moment; it locks once you agree ----------
+   moments/{id} = {name, time, what, pos, kind?: 'dnp', c: {key: {tid} | {url?, label?} + {by, at}}, pick: {listener: key}}. A crate song's key is k<track id>; anything else is u<hash> */
+const WED_DAY = new Date(2027, 7, 28);
+const MOM_FRAME = [
+  ['processional', 'Processional', '3:00', 'Brings in the wedding party, then the two of you.'],
+  ['handfasting', 'Handfasting', '3:00–3:20', 'Plays softly under the ribbon wrapping. Stops for the vows.'],
+  ['recessional', 'Recessional', '~3:20', 'Ends the ceremony and sends everyone off happy.'],
+  ['first-dance', 'First dance', '~7:45', 'Your song.'],
+  ['parent-dances', 'Parent dances', '~7:45', 'If there are any, straight after the first dance.'],
+  ['cake', 'Cake cutting', '~8:00', 'One song for cutting the cake.'],
+  ['sunset', 'Sunset', '~8:05', 'As the sun goes down.'],
+  ['last-dance', 'Last dance', '10:45', 'The last song of the night.'],
+  ['farewell', 'Farewell', '11:00', 'Sends everyone home.'],
+  ['dnp', 'Do not play', '', 'Songs the DJ should never play.', 'dnp'],
+];
+const momList = () => Object.entries(S.data.moments || {}).filter(([, m]) => m && m.name).map(([id, m]) => ({id, name: String(m.name), time: String(m.time || ''), what: String(m.what || ''), pos: m.pos || 0, dnp: m.kind === 'dnp', c: m.c || {}, pick: m.pick || {}}))
+  .sort((a, b) => a.dnp - b.dnp || a.pos - b.pos || natcmp(a.id, b.id));   // Do not play always last
+const candList = m => Object.entries(m.c).filter(([, c]) => c && (c.tid || c.url || c.label)).map(([k, c]) => ({k, tid: c.tid || '', url: c.url || '', label: String(c.label || ''), by: c.by || '', at: c.at || 0})).sort((a, b) => a.at - b.at || natcmp(a.k, b.k));
+const candName = c => c.tid ? (TI.get(c.tid) ? tname(TI.get(c.tid).t) : 'A song no longer in a crate') : c.label || (c.url ? linkSrc(c.url) + ' link' : 'Song');
+function momState(m) {   // the songs, each listener's pick, and the song you agreed on
+  const cands = candList(m), picks = WHO.map(([l, name]) => ({l, name: LS.find(x => x.id === l)?.name || name, c: cands.find(c => c.k === m.pick[l]) || null}));
+  const locked = !m.dnp && picks.every(p => p.c && p.c.k === picks[0].c?.k) ? picks[0].c : null;
+  return {cands, picks, locked};
+}
+const pickWho = p => p.l === S.me ? 'You' : p.name;
+function momStatus(m, st) {
+  if (m.dnp) return st.cands.length ? plural(st.cands.length, 'song') : 'Nothing on the list yet';
+  if (st.locked) return candName(st.locked);
+  if (st.picks.some(p => p.c)) return st.picks.map(p => `${pickWho(p)}: ${p.c ? candName(p.c) : 'no pick yet'}`).join(' · ');
+  return st.cands.length ? `${plural(st.cands.length, 'song')}, no picks yet` : 'No songs yet';
+}
+const daysLeft = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((WED_DAY - t) / 864e5); };
+function momSeed() { if (!needMe()) return; MOM_FRAME.forEach(([id, name, time, what, kind], i) => commit('moments/' + id, 'patch', {name, time, what, pos: i + 1, ...(kind ? {kind} : {})})); }   // a patch, so pressing it twice changes nothing
+function momAdd(mid, cand) {
+  const m = S.data.moments[mid]; if (!m || !needMe()) return false;
+  const k = cand.tid ? 'k' + cand.tid : 'u' + cyrb53(fold(cand.url || cand.label)).toString(36);
+  if (m.c?.[k]) { toast('That song is already in this moment.'); return false; }
+  commit('moments/' + mid, 'patch', {c: {[k]: {...cand, by: S.me, at: Date.now()}}}); return true;
+}
+function momRemove(mid, k) {   // a pick on the song goes with it
+  const m = S.data.moments[mid]; if (!m) return; const pick = {};
+  for (const [l, v] of Object.entries(m.pick || {})) if (v === k) pick[l] = '';
+  commit('moments/' + mid, 'patch', {c: {[k]: null}, ...(Object.keys(pick).length ? {pick} : {})});
+}
+function momAddText(mid, text) {   // a name, a link, or both. A YouTube link to a crate song adds that song, so it plays here
+  const u = urlsIn(text)[0] || '', label = text.replace(URL_RE, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const y = u && linkSrc(u) === 'YouTube' ? ytId(u) : '', tid = y && YTI.get(y);
+  if (tid) { const ok = momAdd(mid, {tid}); if (ok) toast(`That one is in ${S.data.crates[TI.get(tid).c]?.name || 'a crate'}, so it plays here.`); return ok; }
+  if (!u && !label) return false;
+  return momAdd(mid, u ? {url: u, label} : {label});
+}
+function momPick(mid, k) {
+  if (!needMe()) return; const m = S.data.moments[mid]; if (!m) return; const was = momState(momList().find(x => x.id === mid)).locked;
+  commit('moments/' + mid, 'patch', {pick: {[S.me]: m.pick?.[S.me] === k ? '' : k}});
+  const now = momState(momList().find(x => x.id === mid)).locked; if (now && !was) toast(`Locked: ${candName(now)} for ${m.name}.`);
+}
+function drawMoments() {
+  ensure('moments', `<div class="head"><h1>Moments</h1><p class="sm" id="mo-sub"></p><span class="bar" id="mo-bar" hidden><i></i></span><div class="acts" id="mo-acts"></div></div><ul class="list" id="mo-list"></ul>`);
+  if (S.loading) return setHTML($('#mo-list'), `<li class="empty mut">Connecting…</li>`);
+  const ms = momList(), real = ms.filter(m => !m.dnp), sts = new Map(ms.map(m => [m.id, momState(m)])), nl = real.filter(m => sts.get(m.id).locked).length, d = daysLeft();
+  $('#mo-sub').textContent = ['Aug 28, 2027', d > 0 ? plural(d, 'day') + ' to go' : d === 0 ? 'today' : '', real.length ? `${nl} of ${real.length} locked` : ''].filter(Boolean).join(' · ');
+  $('#mo-bar').hidden = !real.length; $('#mo-bar i').style.width = (real.length ? Math.round(nl / real.length * 100) : 0) + '%';
+  setHTML($('#mo-acts'), ms.length ? `<button class="btn" data-act="mo-new" data-fk="mn">+ New moment</button>` : '');
+  if (!ms.length) return setHTML($('#mo-list'), `<li class="empty"><p>The few songs the day hangs on: the processional, your first dance, the last dance. Add songs to each one, each of you picks one, and it locks once you agree.</p><button class="btn pri" data-act="mo-seed" data-fk="ms">Add the day’s moments</button></li>`);
+  setHTML($('#mo-list'), ms.map(m => { const st = sts.get(m.id);
+    return `<li><a class="row mo" href="#moment-${encodeURIComponent(m.id)}" data-fk="mo-${esc(m.id)}"><span class="g">${m.time ? `<span class="sm">${esc(m.time)}</span>` : ''}<span class="cn">${esc(m.name)}</span><span class="sm">${esc(momStatus(m, st))}</span></span>${st.locked ? '<span class="tag">Locked</span>' : ''}</a></li>`; }).join(''));
+}
+function candHTML(m, c, st) {
+  const e = c.tid && TI.get(c.tid), by = LS.find(l => l.id === c.by), mine = m.pick[S.me] === c.k, k = esc(c.k);
+  const others = st.picks.filter(p => p.l !== S.me && p.c?.k === c.k).map(p => `<span class="pkd" style="--k:${LS.find(l => l.id === p.l)?.color || 'currentColor'}">♥ ${esc(p.name)}</span>`).join('');
+  const sub = [e ? esc(e.t.a) : '', e ? esc(S.data.crates[e.c]?.name || '') : c.url ? esc(linkSrc(c.url)) : 'not in a crate', e && e.t.d ? fmt(e.t.d) : '', by ? 'added by ' + esc(whoName(by)) : ''].filter(Boolean).join(' · ');
+  const bar = `<div class="cbar">${m.dnp ? '' : `<button class="pk" data-act="mo-pick" data-k="${k}" data-fk="pk${k}" aria-pressed="${mine}">${mine ? '♥ My pick' : '♡ Pick'}</button>${others}`}${c.url ? `<a class="lnk" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(linkSrc(c.url))} ↗</a>` : ''}<span class="sp"></span><button class="lnk" data-act="mo-rm" data-k="${k}" data-fk="rm${k}">Remove</button></div>`;
+  if (e) return rowHTML(e.t, sub).replace('<li class="t', '<li class="t cand').replace(/<\/li>$/, bar + '</li>');
+  return `<li class="cand"><div class="row"><i class="h" style="visibility:hidden"></i><span class="g"><span class="tn">${esc(candName(c))}</span><span class="sm mut">${sub}</span></span></div>${bar}</li>`;
+}
+function drawMoment(m) {
+  if (m.gone) { ensure('moment-gone:' + S.moId + S.loading, `<div class="empty"><p>${S.loading ? 'Connecting…' : 'This moment is gone.'}</p><a class="btn" href="#moments">All moments</a></div>`); return; }
+  ensure('moment:' + m.id + ':' + S.me, `<div class="head"><div class="facts"><p class="sm" id="mo-time"></p><span class="pl-tools"><button class="lnk" data-act="mo-rename" data-fk="mr">Rename</button><button class="lnk" data-act="mo-del" data-fk="md">Delete</button></span></div><h1 id="mo-name"></h1><p class="ab" id="mo-what"></p><div id="mo-state"></div></div>
+    <ul class="list" id="mo-cands" data-list></ul>
+    <div class="moadd"><label class="sm" for="mo-q">Add a song from the crates</label><input type="search" id="mo-q" enterkeyhint="search" autocomplete="off" placeholder="Search the crates"><ul class="list" id="mo-res"></ul>
+    <form id="mo-form" class="field" style="margin-top:10px"><label class="sm" for="mo-txt">Or one that isn’t in a crate: its name, a link, or both</label><div class="inl"><input type="text" id="mo-txt" maxlength="300" autocomplete="off" placeholder="Artist – Song, or a Spotify or YouTube link"><button class="btn" type="submit">Add</button></div></form></div>`);
+  const st = momState(m);
+  $('#mo-name').textContent = m.name; $('#mo-time').textContent = m.dnp ? 'For the DJ' : m.time || 'Any time';
+  $('#mo-what').textContent = m.what; $('#mo-what').hidden = !m.what;
+  let sh = '';
+  if (!m.dnp) {
+    if (st.locked) sh = `<div class="mos lk"><span class="sm">Locked. You both picked</span><b>${esc(candName(st.locked))}</b></div>`;
+    else if (st.cands.length) sh = `<div class="mos">${st.picks.slice().sort((a, b) => (b.l === S.me) - (a.l === S.me)).map(p => `<span>${esc(pickWho(p))}: ${p.c ? esc(candName(p.c)) : '<span class="sm">no pick yet</span>'}</span>`).join('')}<span class="sm">Press ♡ Pick under the song you want. It locks when you both pick the same one.</span></div>`;
+  }
+  setHTML($('#mo-state'), sh);
+  setHTML($('#mo-cands'), st.cands.length ? st.cands.map(c => candHTML(m, c, st)).join('')
+    : `<li class="empty mut">${m.dnp ? 'Nothing on the list yet. Add songs the DJ should never play.' : 'No songs yet. Search the crates below, or add one by name or link.'}</li>`);
+  const qi = $('#mo-q'); if (document.activeElement !== qi && qi.value !== S.moq) qi.value = S.moq;
+  const w = fold(S.moq).trim().length >= 2 ? findWords(S.moq) : [], have = new Set(st.cands.map(c => c.tid).filter(Boolean));
+  const hits = w.length ? crateList().flatMap(cr => cr.tracks.filter(t => matches(t, cr.name, w)).map(t => ({t, cr}))).slice(0, 8) : [];
+  setHTML($('#mo-res'), hits.map(({t, cr}) => `<li><button class="row" data-act="mo-add" data-tid="${esc(t.id)}" data-fk="ma${esc(t.id)}"${have.has(t.id) ? ' disabled' : ''}><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), esc(cr.name)].filter(Boolean).join(' · ')}</span></span><span class="sm">${have.has(t.id) ? 'Added' : '+ Add'}</span></button></li>`).join('')
+    || (w.length ? `<li class="empty mut">No song in the crates matches. Add it by name or link below.</li>` : ''));
 }
 
 /* ---------- manage: switch crates and tracks on or off for everyone. The password keeps the page out of the way; it is not security, since the page's code is public ---------- */
@@ -1028,7 +1168,7 @@ function keepListening() { if (!P.id || P.mode !== 'audition') return; P.mode = 
 function toggle() { if (!P.id) return; if (!P.mode) { if (playable(P.id)) select(P.id); else toast('No file or link for this track yet.', 'warn'); return; } if (E.paused()) E.play(); else E.pause(); }
 function drawPlayer() {
   const el = $('#player'), e = P.id && TI.get(P.id);
-  el.hidden = !e; if (!e) return;
+  el.hidden = !e; if (!e) return drawMedia(null);
   const m = mk(S.me, P.id), idle = E.paused() || !P.mode, find = $('#p-find');
   $('#p-title').textContent = e.t.t; $('#p-mode').hidden = !P.mode;
   setHTML($('#p-mode'), `<button data-act="shuf" data-fk="pp-s" aria-pressed="${S.shuffle}" aria-label="Shuffle" title="Shuffle">${IC.shuffle}</button><button data-act="pmode" data-m="audition" data-fk="pp-a" aria-pressed="${P.mode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pp-f" aria-pressed="${P.mode === 'full'}">Full</button>`); $('#seek').disabled = !P.mode; $('#yt').hidden = P.src !== 'yt'; $('#yt').classList.toggle('off', !ytShow);
@@ -1043,12 +1183,42 @@ function drawPlayer() {
     <button class="pb" data-act="down" data-fk="p-d" aria-pressed="${m.v === -1}" aria-label="Downvote">${IC.down}</button>
     <button class="pb" data-act="star" data-fk="p-s" aria-pressed="${!!m.s}" aria-label="Star">${IC.star}</button>
     <button class="pb${hasNote(P.id) ? ' has' : ''}" data-act="note" data-fk="p-no" aria-label="Notes on this track${hasNote(P.id) ? ' (has notes)' : ''}">${IC.note}</button>
-    <button class="pb" data-act="addto" data-fk="p-a" aria-pressed="${setsOf(P.id).length > 0}" aria-label="Add to a final crate">${IC.plus}</button>`);
-  drawTime(); drawNoteDlg();
+    <button class="pb" data-act="addto" data-fk="p-a" aria-pressed="${setsOf(P.id).length > 0 || momList().some(x => x.c['k' + P.id])}" aria-label="Add to a moment, final crate or playlist">${IC.plus}</button>`);
+  $('#player .pt').title = 'Swipe right to like, left to pass';
+  drawTime(); drawNoteDlg(); drawMedia(e, idle);
 }
 let seeking = false;
 $('#seek').addEventListener('input', () => { seeking = true; });
 $('#seek').addEventListener('change', e => { seeking = false; const d = E.dur(); if (P.mode && d) { const t = e.target.value / 1000 * d; E.seek(t); if (P.mode === 'audition' && (t < P.start || t > P.end)) keepListening(); } });
+/* lock screen, notification and keyboard media keys: what's playing, and play, pause, next and back */
+const MS = 'mediaSession' in navigator ? navigator.mediaSession : null;
+if (MS) { const h = (a, f) => { try { MS.setActionHandler(a, f); } catch {} };
+  h('play', () => { if (!P.id) return; if (!P.mode) select(P.id); else E.play(); }); h('pause', () => E.pause());
+  h('nexttrack', () => advance(false)); h('previoustrack', prevTap);
+  h('seekto', d => { if (P.mode && d.seekTime != null) E.seek(d.seekTime); }); }
+function drawMedia(e, idle) {
+  if (!MS) return;
+  if (!e) { if (MS._id) { MS._id = null; MS.metadata = null; MS.playbackState = 'none'; } return; }
+  if (MS._id !== P.id) { MS._id = P.id; const y = ytOf(e.t);
+    try { MS.metadata = new MediaMetadata({title: e.t.t, artist: e.t.a || '', album: S.data.crates[e.c]?.name || '', artwork: y ? [{src: `https://i.ytimg.com/vi/${y}/hqdefault.jpg`, sizes: '480x360', type: 'image/jpeg'}] : []}); } catch {} }
+  MS.playbackState = idle ? 'paused' : 'playing';
+}
+/* swipe the player's title: right likes the song, left passes on it (a downvote), and either one moves on */
+function swipeVote(v) {
+  if (!P.id || !needMe()) return; const tid = P.id, m = mk(S.me, tid);
+  if (m.v !== v) setMark(tid, m.l ? {v} : {v, l: 1});
+  toast((v > 0 ? '▲ Liked: ' : '▼ Passed: ') + TI.get(tid).t.t); advance(false);
+}
+{ const z = $('#player .p1'); let x0 = null, y0 = 0, dx = 0, pid = null;
+  const reset = () => { if (Math.abs(dx) > 8) { const eat = e => { e.stopPropagation(); e.preventDefault(); }; document.addEventListener('click', eat, {capture: true, once: true}); setTimeout(() => document.removeEventListener('click', eat, {capture: true}), 60); }   // a drag that starts on Quick or Full is not a tap on it
+    x0 = null; dx = 0; z.style.removeProperty('--sx'); delete z.dataset.sw; };
+  z.addEventListener('pointerdown', e => { if (!P.id || e.button || e.target.closest('a')) return; x0 = e.clientX; y0 = e.clientY; dx = 0; pid = e.pointerId; });
+  z.addEventListener('pointermove', e => { if (x0 === null || e.pointerId !== pid) return; dx = e.clientX - x0; const dy = e.clientY - y0;
+    if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) return reset();
+    if (Math.abs(dx) > 8 && !z.hasPointerCapture(pid)) try { z.setPointerCapture(pid); } catch {}
+    z.style.setProperty('--sx', dx + 'px'); if (dx > 70) z.dataset.sw = 'up'; else if (dx < -70) z.dataset.sw = 'down'; else delete z.dataset.sw; });
+  z.addEventListener('pointerup', () => { if (x0 === null) return; const v = dx > 70 ? 1 : dx < -70 ? -1 : 0; reset(); if (v) swipeVote(v); });
+  z.addEventListener('pointercancel', reset); }
 new ResizeObserver(() => document.documentElement.style.setProperty('--pb', $('#player').offsetHeight + 'px')).observe($('#player'));
 new ResizeObserver(() => document.documentElement.style.setProperty('--toph', $('#top').offsetHeight + 'px')).observe($('#top'));
 
@@ -1166,7 +1336,7 @@ async function scanDurations() {   // read track lengths in the background and s
 function exportText(scope, fmtk) {
   const cl = crateList().filter(c => scope !== 'crate' || c.id === S.crateId), sl = setList(), date = new Date().toISOString().slice(0, 10);
   const cell = (l, tid) => { const m = mk(l.id, tid); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.s ? 'star' : '', m.l === 2 ? 'full listen' : m.l === 1 ? 'heard' : ''].filter(Boolean).join(', '); };
-  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets, notes: S.data.notes}, null, 2);
+  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets, notes: S.data.notes, moments: S.data.moments}, null, 2);
   if (fmtk === 'csv') {
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const head = (scope === 'final' ? ['Final crate', 'Position', 'Block'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star', l.name + ' note']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
@@ -1183,6 +1353,13 @@ function exportText(scope, fmtk) {
     if (ns.length) { o.push(`## Notes`, ``); for (const l of LS) { const mine = ns.filter(n => n.by === l.id); if (!mine.length) continue; o.push(`### ${l.name}`, ``);
       for (const n of mine) { const a = aboutName(n), st = n.kind === 'suggest' && n.st ? ` [${NST.find(s => s[0] === n.st)?.[1]}]` : ''; o.push(`- **${kindName(n.kind)}${a ? ': ' + a : ''}**${st} ${n.body.trim().replace(/\s*\n\s*/g, ' / ')}`); }
       o.push(``); } } }
+  const ms = scope === 'crate' ? [] : momList().filter(m => candList(m).length);   // moments with no songs yet are left out
+  if (ms.length) { o.push(`## Moments`, ``);
+    for (const m of ms) { const st = momState(m);
+      o.push(`### ${m.name}${m.time ? ' (' + m.time + ')' : ''}${st.locked ? ': locked' : ''}`, ``);
+      if (!m.dnp) o.push(st.locked ? `**${candName(st.locked)}**` : st.picks.map(p => `- ${p.name} picked: ${p.c ? candName(p.c) : 'nothing yet'}`).join('\n'), ``);
+      for (const c of st.cands) o.push(`- ${candName(c)}${c.url ? ' <' + c.url + '>' : ''}`);
+      o.push(``); } }
   if (scope !== 'crate') {
     o.push(`## Final crates`, ``);
     if (!sl.length) o.push(`None yet.`, ``);
@@ -1244,6 +1421,8 @@ function openMenu() {
 }
 function drawAddTo() {
   const e = TI.get(P.id); if (!e) return; $('#at-track').textContent = tname(e.t);
+  const ms = momList();
+  $('#at-mom').innerHTML = ms.length ? `<p class="sm">Moments</p>` + ms.map(m => `<label class="mi"><span>${esc(m.name)}${m.time ? ` <span class="sm">${esc(m.time)}</span>` : ''}</span><input type="checkbox" data-mom="${esc(m.id)}" id="am-${esc(m.id)}"${m.c['k' + P.id] ? ' checked' : ''}></label>`).join('') + `<p class="sm" style="margin-top:14px">Final crates and playlists</p>` : '';
   $('#at-list').innerHTML = setList().map(s => `<label class="mi"><span>${esc(s.name)}${s.frame ? ' <span class="sm">playlist, goes under Added later</span>' : ''}</span><input type="checkbox" data-set="${esc(s.id)}" id="at-${esc(s.id)}"${s.items[P.id] ? ' checked' : ''}></label>`).join('');
 }
 
@@ -1403,6 +1582,19 @@ const ACT = {
   'pl-new': async () => { const n = await askText('New playlist', 'Playlist ' + (playlists().length + 1), 'Create'); if (!n) return;
     const sid = rid('s'), max = Math.max(0, ...setList().map(s => s.pos)); commit('sets/' + sid, 'set', {name: n, pos: max + 1, items: {}, at: Date.now(), frame: WED_FRAME}); location.hash = '#playlist-' + encodeURIComponent(sid); },
   'pl-rename': async () => { const id = S.plId, s = S.data.sets[id], n = s && await askText('Rename', s.name); if (n && n !== s.name) commit('sets/' + id, 'patch', {name: n}); },
+  'mo-seed': momSeed,
+  'mo-new': async () => { if (!needMe()) return; const n = await askText('New moment', '', 'Create'); if (!n) return;
+    const id = rid('m'), pos = Math.max(0, ...momList().filter(m => !m.dnp).map(m => m.pos)) + 1; commit('moments/' + id, 'set', {name: n, time: '', what: '', pos, c: {}, pick: {}}); location.hash = '#moment-' + encodeURIComponent(id); },
+  'mo-rename': async () => { const id = S.moId, m = S.data.moments[id], n = m && await askText('Rename', m.name); if (n && n !== m.name) commit('moments/' + id, 'patch', {name: n}); },
+  'mo-del': async () => { const id = S.moId, m = S.data.moments[id]; if (m && await confirmDlg('Delete this moment?', `“${m.name}” and its songs and picks are deleted for everyone. The songs stay in their crates.`, 'Delete')) { commit('moments/' + id, 'delete'); location.hash = '#moments'; } },
+  'mo-add': el => { if (momAdd(S.moId, {tid: el.dataset.tid})) toast('Added.'); },
+  'mo-pick': el => momPick(S.moId, el.dataset.k),
+  'mo-rm': async el => { const id = S.moId, m = S.data.moments[id], k = el.dataset.k; if (!m || !needMe()) return;
+    const others = Object.entries(m.pick || {}).filter(([l, v]) => v === k && l !== S.me).map(([l]) => LS.find(x => x.id === l)?.name || l);
+    if (others.length && !await confirmDlg('Remove this song?', `${others.join(' and ')} picked it. Removing it takes their pick away too.`, 'Remove')) return;
+    momRemove(id, k); },
+  catchup: playCatch,
+  's-play': () => { const ids = LV.ids.filter(playable); if (!ids.length) return toast('Nothing here has a file or a link yet.', 'warn'); select(ids[0], ids, LV.key === '@catch', true); P.base = ids; P.mix = multiCrate(ids); },
   'pl-del': async () => { const id = S.plId, s = S.data.sets[id]; if (s && await confirmDlg('Delete this playlist?', `“${s.name}” is deleted for everyone. The tracks stay in their crates.`, 'Delete')) { commit('sets/' + id, 'delete'); location.hash = '#playlists'; } },
 };
 document.addEventListener('click', e => {
@@ -1415,12 +1607,14 @@ document.addEventListener('change', e => {
   else if (t.dataset.ac) admCrate(t.dataset.ac, t.checked);
   else if (t.dataset.at) admTracks(t.dataset.c, t.checked, t.dataset.at);
   else if (t.id === 'ne-crate') { const n = NE.last; if (n && n.id.startsWith('n:') && n.by === S.me) commit('notes/' + n.id.slice(2), 'patch', {cid: t.value, up: Date.now()}); }
+  else if (t.dataset.mom) { if (t.checked) momAdd(t.dataset.mom, {tid: P.id}); else momRemove(t.dataset.mom, 'k' + P.id); }
   else if (t.closest('#at-list') && t.dataset.set) { if (t.checked) addToSet(t.dataset.set, P.id); else removeFromSet(t.dataset.set, P.id); }
   else if (t.id === 'pick-list') { const f = t.files[0]; if (f) f.text().then(importList, () => toast('That file couldn’t be read.', 'warn')); t.value = ''; }
   else if (t.id === 'pick-folder' || t.id === 'pick-files') { ingest([...t.files].map(f => ({file: f, rel: f.webkitRelativePath || f.name})), $('#loose-name').value.trim()); t.value = ''; }
 });
 document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id === 'cq' || e.target.id === 'nq') { S[e.target.id] = e.target.value; render(); return; }
   if (e.target.id === 'ne-tq') { S.neq = e.target.value; render(); return; }
+  if (e.target.id === 'mo-q') { S.moq = e.target.value; render(); return; }
   if (e.target.id === 'ne-body') render();   // the link buttons follow the typing if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); }
   const id = e.target.id; if (NSAVE[id]) { if (!needMe()) return; clearTimeout(NT[id]); NT[id] = setTimeout(() => saveNow(id), 900); } });
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); if (NSAVE[e.target.id]) saveNow(e.target.id); });
@@ -1428,6 +1622,7 @@ $('#d-note').addEventListener('close', () => { saveNow('nt-in'); noteTid = null;
 addEventListener('pagehide', () => { saveNote(); saveNow('gnote-mine'); saveNow('nt-in'); saveNow('ne-body'); });
 $('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v && !txEmpty) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
+document.addEventListener('submit', e => { if (e.target.id !== 'mo-form') return; e.preventDefault(); const i = $('#mo-txt'); if (momAddText(S.moId, i.value)) i.value = ''; else if (!i.value.trim()) i.focus(); });
 document.addEventListener('submit', e => { if (e.target.id !== 'adm-form') return; e.preventDefault(); admUnlock($('#adm-pw').value); });
 $('#at-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#at-name').value.trim(); if (!n || !needMe()) return; addToSet(createSet(n), P.id); $('#at-name').value = ''; drawAddTo(); });
 for (const d of $$('dialog[closedby="any"]')) {   // every panel gets a Close bar, so none depends on tapping outside (iPhone Safari doesn't do that by itself)
@@ -1437,8 +1632,9 @@ for (const d of $$('dialog[closedby="any"]')) {   // every panel gets a Close ba
   d.addEventListener('click', e => { if (e.target === d && outside(e, d)) d.close(); });
 }
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && (e.target.id === 'q' || e.target.id === 'cq' || e.target.id === 'nq') && e.target.value) { e.preventDefault(); e.target.value = S[e.target.id] = ''; render(); return; }
-  if (e.key === 'Enter' && (e.target.id === 'q' || e.target.id === 'cq' || e.target.id === 'nq')) { e.target.blur(); return; }   // closes the phone keyboard to show the results
+  const sq = {q: 'q', cq: 'cq', nq: 'nq', 'mo-q': 'moq'}[e.target.id];
+  if (e.key === 'Escape' && sq && e.target.value) { e.preventDefault(); e.target.value = S[sq] = ''; render(); return; }
+  if (e.key === 'Enter' && sq) { e.target.blur(); return; }   // closes the phone keyboard to show the results   // closes the phone keyboard to show the results
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,dialog')) return;
   const k = e.key.toLowerCase();
   if (k === ' ') { if (!P.id || e.target.closest('button,a')) return; e.preventDefault(); toggle(); }
@@ -1455,11 +1651,12 @@ document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#dropveil
 document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; const list = [...e.dataTransfer.files].find(f => /\.csv$/i.test(f.name)); if (list) return importList(await list.text()); ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
 function route() {
   const h = location.hash, prevNote = S.noteId; saveNote(); saveNow('gnote-mine'); saveNow('ne-body'); if (navOpen) try { $('#navpop').hidePopover(); } catch {}
-  S.noteId = null;
-  if (h.startsWith('#note-')) { S.tab = 'notes'; S.noteId = decodeURIComponent(h.slice(6)); S.crateId = null; S.plId = null; if (S.noteId !== prevNote) S.neq = ''; }
+  S.noteId = null; S.moId = null;
+  if (h.startsWith('#moment-')) { S.tab = 'moments'; S.moId = decodeURIComponent(h.slice(8)); S.crateId = null; S.plId = null; S.moq = ''; }
+  else if (h.startsWith('#note-')) { S.tab = 'notes'; S.noteId = decodeURIComponent(h.slice(6)); S.crateId = null; S.plId = null; if (S.noteId !== prevNote) S.neq = ''; }
   else if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
   else if (h.startsWith('#playlist-')) { S.tab = 'playlists'; S.plId = decodeURIComponent(h.slice(10)); S.crateId = null; }
-  else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
+  else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#moments' ? 'moments' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
   if (prevNote && prevNote !== S.noteId) dropIfEmpty(prevNote);
   window.scrollTo(0, 0); render();
 }
@@ -1490,11 +1687,12 @@ async function start() {
   SharedBackend.sub('listeners', m => { S.data.listeners = m; });
   SharedBackend.sub('sets', m => { S.data.sets = m; });
   SharedBackend.sub('notes', m => { S.data.notes = m; });
+  SharedBackend.sub('moments', m => { S.data.moments = m; });
   render();
 }
 function startLocal() {
   S.mode = 'local'; Backend = LocalBackend;
-  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}, notes: raw.notes || {}}; } catch {}
+  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}, notes: raw.notes || {}, moments: raw.moments || {}}; } catch {}
   afterData();
 }
 applyTheme();
