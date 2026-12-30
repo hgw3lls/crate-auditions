@@ -223,6 +223,16 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 .kb{display:grid;justify-items:end;flex:none;font:12px/1.2 var(--mono);min-width:44px} .kb b{font-size:15px;font-weight:900}
 .tag.jw{font-weight:900}
 .o.fv{color:var(--fg)}
+/* a song's page: matches and samples */
+.t.dj{display:flex;align-items:stretch} .t.dj>.row{flex:1;min-width:0}
+.hop{flex:none;width:44px;display:grid;place-items:center;font:900 22px var(--mono);border-left:1px solid var(--fg);border-bottom:1px solid var(--fg)}
+.mnote{padding:0 16px 8px} #so-only{padding-top:14px}
+.smk{border-bottom:3px solid var(--fg);padding-bottom:12px} .smk .sec{border:0} .smk-off{padding:12px 16px}
+.smrow{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:0 16px 10px}
+.smclock{display:grid;min-width:72px} .smclock b{font:900 22px var(--mono)}
+.smf{display:grid;gap:2px} .smf input{width:84px;font-family:var(--mono)}
+.smk .chips{padding:0 16px 10px} .smk form{padding:0 16px 6px;gap:8px;flex-wrap:wrap} .smk form input{flex:1 1 180px} .smk>p{padding:0 16px}
+.smp{display:flex;align-items:stretch} .smp>.row{flex:1;min-width:0;gap:10px} .smp.on{background:var(--fg);color:var(--bg)} .smp .pi{flex:none;display:grid;place-items:center;width:20px}
 .djb{border-top:3px solid var(--fg)}
 .djm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 16px 12px 52px;border-bottom:1px solid var(--fg);font-weight:800}
 .djm>.sm{flex:1 0 100%;text-transform:uppercase;font-weight:700} .djm .kb{margin-left:auto}
@@ -363,7 +373,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 
 /* ---------- state ---------- */
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
-  data: {crates: {}, listeners: {}, marks: {}, sets: {}, notes: {}, moments: {}, dj: {}}, me: null, moId: null, moq: '',   // moId, moq: the moment open and its song search
+  data: {crates: {}, listeners: {}, marks: {}, sets: {}, notes: {}, moments: {}, dj: {}, samples: {}}, me: null, songId: null, sq: '', sk: '', moId: null, moq: '',   // moId, moq: the moment open and its song search
   noteId: null, nk: 'all', nq: '', neq: '', nw: ls.get('ca:nw') || 'me',   // Notes: the note open, kind filter, search, song search in a note, whose notes
   tab: 'crates', crateId: null, plId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
   audLen: +(ls.get('ca:audLen') || 30), shuffle: ls.get('ca:shuffle') === '1', auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
@@ -593,23 +603,24 @@ function draw() {
   const pl = S.tab === 'playlists' && S.plId ? setList().find(x => x.id === S.plId && x.frame) : null;
   const ned = S.tab === 'notes' && S.noteId;
   const mo = S.tab === 'moments' && S.moId ? momList().find(x => x.id === S.moId) || {gone: true, name: 'Moment'} : null;
+  const song = S.tab === 'song';
   const deep = c || S.tab === 'admin' || S.tab === 'dj' || (S.tab === 'notes' && !ned);   // inside a crate, Notes or Manage crates, Crates is the way back; inside a playlist, Playlists is; inside a note, Notes is
   // one dropdown for Crates, Playlists and Likes; inside a crate or playlist a back arrow sits beside it and the button names where you are
-  const here = c ? c.name : pl ? pl.name : mo ? mo.name : ned ? 'Note' : {crates: 'Crates', playlists: 'Playlists', moments: 'Moments', starred: 'Likes', admin: 'Manage crates', notes: 'Notes', dj: 'DJ mode'}[S.tab] || 'Crates';
-  const back = deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : mo ? ['#moments', 'Moments'] : ned ? ['#notes', 'Notes'] : null;
+  const here = song ? 'Song' : c ? c.name : pl ? pl.name : mo ? mo.name : ned ? 'Note' : {crates: 'Crates', playlists: 'Playlists', moments: 'Moments', starred: 'Likes', admin: 'Manage crates', notes: 'Notes', dj: 'DJ mode', samples: 'Samples'}[S.tab] || 'Crates';
+  const back = song ? [S.songBack && S.songBack !== location.hash ? S.songBack : '#crates', 'where you were'] : deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : mo ? ['#moments', 'Moments'] : ned ? ['#notes', 'Notes'] : null;
   if (S.tab === 'notes') $('#notesb').setAttribute('aria-current', 'page'); else $('#notesb').removeAttribute('aria-current');
   setHTML($('#lead'), (back ? `<a class="bk" href="${back[0]}" aria-label="Back to ${back[1]}">‹</a>` : '') +
-    `<button id="navb" popovertarget="navpop" aria-haspopup="true" data-fk="navb" aria-label="${esc(here)}. Go to Crates, Playlists, Moments or Likes"><span class="t">${esc(here)}</span><span class="cv" aria-hidden="true">▼</span></button>`);
+    `<button id="navb" popovertarget="navpop" aria-haspopup="true" data-fk="navb" aria-label="${esc(here)}. Go to Crates, Playlists, Moments, Likes or Samples"><span class="t">${esc(here)}</span><span class="cv" aria-hidden="true">▼</span></button>`);
   navMark(); fitNav();
-  const on = ['crates', 'playlists', 'moments', 'starred'].includes(S.tab) ? S.tab : '';
-  setHTML($('#navpop'), [['crates', 'Crates'], ['playlists', 'Playlists'], ['moments', 'Moments'], ['starred', 'Likes']].map(([k, l]) => `<a href="#${k}"${on === k ? ' aria-current="page"' : ''}>${l}</a>`).join(''));
+  const on = ['crates', 'playlists', 'moments', 'starred', 'samples'].includes(S.tab) ? S.tab : '';
+  setHTML($('#navpop'), [['crates', 'Crates'], ['playlists', 'Playlists'], ['moments', 'Moments'], ['starred', 'Likes'], ['samples', 'Samples']].map(([k, l]) => `<a href="#${k}"${on === k ? ' aria-current="page"' : ''}>${l}</a>`).join(''));
   const me = LS.find(l => l.id === S.me);
   const dj = S.me === 'dj';
   setHTML($('#who'), `<span>${dj ? 'DJ' : me ? esc([...me.name][0].toUpperCase()) : 'Who?'}</span>`);
   $('#who').classList.toggle('wide', !me || dj);
   $('#who').setAttribute('aria-label', dj ? 'DJ mode. Switch to T or M.' : me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
   drawSync(); drawBanner();
-  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'dj') drawDJ(); else if (S.tab === 'notes') ned ? drawNoteEd() : drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (S.tab === 'moments') mo ? drawMoment(mo) : drawMoments(); else if (c) drawCrate(c); else drawCrates();
+  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'dj') drawDJ(); else if (S.tab === 'song') drawSong(); else if (S.tab === 'samples') drawSamples(); else if (S.tab === 'notes') ned ? drawNoteEd() : drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (S.tab === 'moments') mo ? drawMoment(mo) : drawMoments(); else if (c) drawCrate(c); else drawCrates();
   drawPlayer();
 }
 function syncState() {
@@ -1089,6 +1100,113 @@ function drawDJ() {
   setHTML($('#dj-body'), h);
 }
 
+/* ---------- a song's page: what to play next, mashup partners, dance-edit beats, and the samples marked in it ----------
+   Tap the player's title (or press M) to open it for the playing song. Matching uses key and BPM from the MP3 names (crates/{id}.kb)
+   and which songs have vocal and instrumental stems (crates/{id}.stems). Samples: samples/{id} = {tid, a, b (seconds), kind, label, by, at}. */
+const hasStems = tid => { const e = TI.get(tid); return !!(e && S.data.crates[e.c]?.stems?.[tid]); };
+const SKINDS = [['vocal', 'Vocal'], ['beat', 'Beat'], ['hook', 'Hook'], ['intro', 'Intro'], ['break', 'Break'], ['outro', 'Outro']];
+function keyRel(a, b) {   // 0 same key, 1 relative, 2 a step round the wheel, 3 a step and the other mode, 4 two steps; 9 clashes
+  const x = camelot(a), y = camelot(b); if (!x || !y) return 9;
+  const d = Math.min((x.n - y.n + 12) % 12, (y.n - x.n + 12) % 12);
+  return d === 0 ? (x.l === y.l ? 0 : 1) : d === 1 ? (x.l === y.l ? 2 : 3) : d === 2 && x.l === y.l ? 4 : 9;
+}
+function keyWord(a, b) {
+  const r = keyRel(a, b), x = camelot(a), y = camelot(b);
+  if (r === 2 || r === 4) { const up = (y.n - x.n + 12) % 12 <= 2; return (r === 2 ? 'one step ' : 'two steps ') + (up ? 'up' : 'down'); }
+  return ['same key', 'relative key', '', 'one step, other mode'][r] || '';
+}
+function tempoOff(a, b) {   // how far b's tempo is from a's, allowing half and double time: {off: 0.03, dbl, pct: +3}
+  let best = null; for (const [m, dbl] of [[1, false], [2, true], [0.5, true]]) { const r = b * m / a, off = Math.abs(r - 1); if (!best || off < best.off) best = {off, dbl, pct: Math.round((r - 1) * 100)}; }
+  return best;
+}
+const likeBoost = tid => { const n = WHO.filter(([id]) => { const m = mk(id, tid); return m.v === 1 || m.s; }).length; return n * 3 + (isFav(tid) ? 3 : 0); };
+function matchSets(tid) {
+  const me = kbOf(tid), out = {next: [], mash: [], edit: []}; if (!me) return out;
+  const only = ls.get('ca:monly') === '1', mine = hasStems(tid);
+  for (const id of VIS) {
+    if (id === tid) continue; const kb = kbOf(id); if (!kb) continue;
+    const lb = likeBoost(id); if (only && !lb) continue;
+    const kr = keyRel(me.k, kb.k); if (kr > 4) continue;
+    const t = tempoOff(me.b, kb.b), st = hasStems(id), why = [keyWord(me.k, kb.k), t.pct ? `${t.pct > 0 ? '+' : ''}${t.pct}% tempo${t.dbl ? ' (double time)' : ''}` : 'same tempo'];
+    if (kr <= 3 && t.off <= 0.06) out.next.push({id, kb, why, sc: 12 - kr * 2 - t.off * 100 + lb});
+    if (kr <= 2 && t.off <= 0.08) out.mash.push({id, kb, why: [...why, st && mine ? 'stems for both' : st ? 'stems for that one' : ''], sc: 12 - kr * 3 - t.off * 80 + lb + (st && mine ? 4 : st ? 2 : 0)});
+    if (st && kr <= 2 && kb.b >= 112 && kb.b <= 130 && t.off > 0.08 && t.off <= 0.25) out.edit.push({id, kb, why: [keyWord(me.k, kb.k), `stretch the vocal ${t.pct > 0 ? '+' : ''}${t.pct}%`], sc: 10 - kr * 3 - t.off * 30 + lb});
+  }
+  for (const k in out) out[k] = out[k].sort((a, b) => b.sc - a.sc).slice(0, k === 'edit' ? 10 : 15);
+  return out;
+}
+function mrowHTML(r) {
+  const e = TI.get(r.id), t = e.t, on = t.id === P.id, id = esc(t.id);
+  return `<li class="t dj${on ? ' on' : ''}" data-t="${id}"><button class="row" data-act="pick" data-fk="m${id}"${on ? ' aria-current="true"' : ''}><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), esc(S.data.crates[e.c]?.name || '')].filter(Boolean).join(' · ')}</span><span class="sm mut">${r.why.filter(Boolean).map(esc).join(' · ')}</span></span><span class="mk">${marksHTML(t.id)}</span><span class="kb"><b>${esc(r.kb.k)}</b><span>${r.kb.b}</span></span></button><a class="hop" href="#song-${encodeURIComponent(t.id)}" aria-label="Matches for ${esc(t.t)}" data-fk="h${id}">›</a></li>`;
+}
+const parseT = v => { const m = String(v).trim().match(/^(?:(\d+):)?(\d{1,2}(?:\.\d)?)$/); return m ? (+m[1] || 0) * 60 + +m[2] : null; };
+const fmtT = s => s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}${s % 1 >= 0.05 ? '.' + Math.floor(s % 1 * 10) : ''}`;
+let SM = {tid: null, a: '', b: '', l: '', kind: 'vocal'};   // the sample being marked, as typed
+const smpList = () => Object.entries(S.data.samples || {}).filter(([, s]) => s && TI.has(s.tid) && s.b > s.a).map(([id, s]) => ({id, ...s, kind: s.kind || '', label: String(s.label || '')})).sort((a, b) => (b.at || 0) - (a.at || 0));
+function playSample(s) {
+  const go = () => { P.sample = {a: s.a, b: s.b, t0: Date.now()}; P.mode = 'audition'; P.noBump = true; P.armed = true; P.start = s.a; P.end = s.b; E.seek(s.a); E.play(); render(); };
+  if (P.id === s.tid && P.src && E.dur()) return go();
+  if (!select(s.tid, [s.tid])) return toast('This song has no file or link yet.', 'warn');
+  P.sample = {a: s.a, b: s.b, t0: Date.now()}; P.mode = 'audition'; P.noBump = true;
+}
+function sampleDone() { P.sample = null; E.pause(); E.vol(1); P.mode = 'full'; render(); }
+function smpRowHTML(s, withSong) {
+  const e = TI.get(s.tid), by = LS.find(l => l.id === s.by), on = P.sample && P.id === s.tid && P.start === s.a && P.end === s.b, id = esc(s.id);
+  const meta = [`${fmtT(s.a)}–${fmtT(s.b)}`, `${Math.round(s.b - s.a)} s`, SKINDS.find(k => k[0] === s.kind)?.[1] || '', by ? 'by ' + esc(whoName(by)) : ''].filter(Boolean).join(' · ');
+  return `<li class="smp${on ? ' on' : ''}"><button class="row" data-act="smp-play" data-s="${id}" data-fk="sp${id}"><span class="pi">${on ? IC.pause : IC.play}</span><span class="g">${withSong ? `<span class="tn">${esc(e.t.t)}</span><span class="sm">${esc(e.t.a)}</span>` : ''}${s.label ? `<span class="${withSong ? 'sm' : 'tn'}">${esc(s.label)}</span>` : ''}<span class="sm mut">${meta}</span></span>${kbOf(s.tid) ? `<span class="kb"><b>${esc(kbOf(s.tid).k)}</b><span>${kbOf(s.tid).b}</span></span>` : ''}</button>${withSong ? `<a class="hop" href="#song-${encodeURIComponent(s.tid)}" aria-label="Open ${esc(e.t.t)}">›</a>` : `<button class="hop" data-act="smp-del" data-s="${id}" aria-label="Delete this sample" data-fk="sd${id}">×</button>`}</li>`;
+}
+function drawSongNow() {   // the marker's live clock, called from the player's tick
+  const el = $('#sm-now'); if (!el) return; const here = P.id === S.songId && P.mode;
+  el.textContent = here ? fmtT(E.time()) : '–';
+}
+function drawSong() {
+  const tid = S.songId, e = TI.get(tid);
+  if (!e) { ensure('song-gone', `<div class="empty mut">That song isn’t in any crate now. <a href="#crates">Back to Crates</a></div>`); return; }
+  ensure('song:' + tid, `<div class="head"><h1 id="so-t"></h1><p class="sm" id="so-sub"></p><div class="acts" id="so-acts"></div></div>
+    <section class="smk" id="so-mark"></section><ul class="list" id="so-smp"></ul>
+    <div class="chips" id="so-only"></div><div id="so-m"></div>`);
+  if (SM.tid !== tid) SM = {tid, a: '', b: '', l: '', kind: SM.kind};
+  const t = e.t, kb = kbOf(tid), here = P.id === tid && P.mode;
+  $('#so-t').textContent = t.t;
+  $('#so-sub').textContent = [t.a, S.data.crates[e.c]?.name, kb ? `${kb.k} · ${kb.b} BPM` : 'no key or BPM yet', hasStems(tid) ? 'stems ready' : 'no stems yet', t.d ? fmt(t.d) : ''].filter(Boolean).join(' · ');
+  setHTML($('#so-acts'), `<button class="btn pri" data-act="so-play" data-fk="so-p">${here && !E.paused() ? IC.pause + ' Pause' : IC.play + ' Play'}</button>`);
+  setHTML($('#so-mark'), here ? `<h2 class="sec">Mark a sample</h2><div class="smrow"><span class="smclock" aria-live="off"><span class="sm">Now</span><b id="sm-now"></b></span>
+      <label class="smf"><span class="sm">Start</span><input id="sm-a" inputmode="decimal" autocomplete="off" value="${esc(SM.a)}" placeholder="0:00" data-fk="sm-a"></label><button class="btn" data-act="sm-set" data-w="a" data-fk="sm-sa">Start = now</button>
+      <label class="smf"><span class="sm">End</span><input id="sm-b" inputmode="decimal" autocomplete="off" value="${esc(SM.b)}" placeholder="0:00" data-fk="sm-b"></label><button class="btn" data-act="sm-set" data-w="b" data-fk="sm-sb">End = now</button></div>
+      <div class="chips" role="group" aria-label="Kind of sample">${SKINDS.map(([k, n]) => `<button class="chip" data-act="sm-kind" data-k="${k}" aria-pressed="${SM.kind === k}" data-fk="sk${k}">${n}</button>`).join('')}</div>
+      <form class="inl" id="sm-form"><input id="sm-l" maxlength="80" autocomplete="off" value="${esc(SM.l)}" placeholder="What it is, e.g. a cappella chorus" aria-label="Sample label" data-fk="sm-l"><button class="btn" type="button" data-act="sm-try" data-fk="sm-t">Preview</button><button class="btn pri" type="submit" data-fk="sm-s">Save</button></form>
+      <p class="sm mut">Press [ and ] on a keyboard to set start and end as it plays.</p>`
+    : `<p class="sm mut smk-off">Play this song to mark a sample in it.</p>`);
+  const ss = smpList().filter(s => s.tid === tid);
+  setHTML($('#so-smp'), ss.length ? `<li class="sec">Samples from this song</li>` + ss.map(s => smpRowHTML(s, false)).join('') : '');
+  const only = ls.get('ca:monly') === '1';
+  setHTML($('#so-only'), `<button class="chip" data-act="m-only" aria-pressed="${!only}" data-fk="mo-a">All songs</button><button class="chip" data-act="m-only" data-on="1" aria-pressed="${only}" data-fk="mo-l">Only songs you like</button>`);
+  if (!kb) { setHTML($('#so-m'), `<div class="empty mut">No key or BPM for this song yet, so there’s nothing to match it with.</div>`); drawSongNow(); return; }
+  const m = matchSets(tid), sec = (title, note, list, empty) => `<h2 class="sec">${title}</h2><p class="sm mut mnote">${note}</p><ul class="list" data-list>${list.length ? list.map(mrowHTML).join('') : `<li class="empty mut">${empty}</li>`}</ul>`;
+  setHTML($('#so-m'),
+    sec('Play next', 'Smooth changes: a key that fits and a tempo within 6%.', m.next, 'Nothing mixes cleanly out of this one.') +
+    sec('Mashups', 'Close enough in key and tempo to lay one over the other. With stems, put one song’s vocal over the other’s instrumental.', m.mash, 'No close mashup partners.') +
+    sec('Dance edit', 'Dance-tempo beats (112–130 BPM) in a key that fits, with stems: put this song’s vocal over one of these, stretched to fit.', m.edit, 'No dance beats in a key that fits.'));
+  drawSongNow();
+}
+function drawSamples() {
+  ensure('samples', `<div class="head"><h1>Samples</h1><p class="sm" id="sa-sub"></p></div><div class="srch"><input type="search" id="sa-q" enterkeyhint="search" autocomplete="off" aria-label="Search samples" placeholder="Search samples"></div><div class="chips" id="sa-k" role="group" aria-label="Kind of sample"></div><ul class="list" id="sa-list"></ul>`);
+  const all = smpList(), k = S.sk || '', words = findWords(S.sq || ''), q = $('#sa-q'); if (q && document.activeElement !== q) q.value = S.sq || '';
+  const list = all.filter(s => (!k || s.kind === k) && (!words.length || words.every(w => fold([TI.get(s.tid).t.t, TI.get(s.tid).t.a, s.label, s.kind].join(' ')).includes(w))));
+  $('#sa-sub').textContent = all.length ? `${plural(all.length, 'sample')} from ${plural(new Set(all.map(s => s.tid)).size, 'song')}` : '';
+  setHTML($('#sa-k'), [['', 'All'], ...SKINDS].map(([key, n]) => `<button class="chip" data-act="sa-kind" data-k="${key}" aria-pressed="${k === key}" data-fk="sak${key}">${n} ${key ? all.filter(s => s.kind === key).length : all.length}</button>`).join(''));
+  setHTML($('#sa-list'), list.length ? list.map(s => smpRowHTML(s, true)).join('') : `<li class="empty mut">${all.length ? 'No samples match.' : 'No samples yet. Play a song, tap its title in the player, and mark the part you want.'}</li>`);
+}
+async function smSave() {
+  if (!needMe()) return; const a = parseT(SM.a), b = parseT(SM.b);
+  if (a == null || b == null) return toast('Set a start and an end first.', 'warn');
+  if (b <= a) return toast('The end has to come after the start.', 'warn');
+  commit('samples/' + rid('s'), 'set', {tid: SM.tid, a: Math.round(a * 10) / 10, b: Math.round(b * 10) / 10, kind: SM.kind, label: SM.l.trim(), by: S.me, at: Date.now()});
+  SM.a = SM.b = SM.l = ''; toast('Sample saved.'); render();
+}
+function smSet(w) { if (P.id !== S.songId || !P.mode) return; if (P.mode === 'audition' && !P.sample) keepListening(); SM[w] = fmtT(Math.round(E.time() * 10) / 10); if (w === 'a' && parseT(SM.b) != null && parseT(SM.b) <= parseT(SM.a)) SM.b = ''; render(); }
+function smTry() { const a = parseT(SM.a), b = parseT(SM.b); if (a == null) return toast('Set a start first.', 'warn'); playSample({tid: SM.tid, a, b: b != null && b > a ? b : Math.min(a + 10, E.dur() || a + 10)}); }
+
 /* ---------- manage: switch crates and tracks on or off for everyone. The password keeps the page out of the way; it is not security, since the page's code is public ---------- */
 const ADM_HASH = '4dea5c7cb70f50322ec9d734aa4aa078be9227c05251e18991c596f387552370', ADM_KEY = 'ca:admin', admOpen = new Set();
 const admOk = () => { try { return sessionStorage.getItem(ADM_KEY) === '1'; } catch { return false; } };
@@ -1147,7 +1265,8 @@ const E = {   // the one set of controls both sources answer to
   vol(v) { if (v === lastVol) return; lastVol = v; au.volume = v; if (ytOk) ytp.setVolume(Math.round(v * 100)); },
 };
 function arm(d) {   // a quick listen starts 30% in, where the track has usually got going
-  P.armed = true; if (P.mode !== 'audition') return;
+  P.armed = true; if (P.sample) { P.start = P.sample.a; P.end = Math.min(d, P.sample.b); return; }   // playing a marked sample
+  if (P.mode !== 'audition') return;
   P.start = d > S.audLen * 1.6 ? Math.min(d * 0.3, d - S.audLen - 2) : 0; P.end = Math.min(d, P.start + S.audLen);
 }
 function ytStop() { clearInterval(ytPoll); ytPoll = 0; if (ytOk) ytp.stopVideo(); }
@@ -1184,7 +1303,7 @@ function select(tid, queue, unheardOnly, mixed) {
     }
     P.queue = queue;
   }
-  P.qi = P.queue.indexOf(tid); P.id = tid; P.full90 = false; P.armed = false; P.noBump = false; P.start = P.end = 0;
+  P.qi = P.queue.indexOf(tid); P.id = tid; P.sample = null; P.full90 = false; P.armed = false; P.noBump = false; P.start = P.end = 0;
   if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
   const file = Files.get(tid), vid = file ? '' : ytOf(TI.get(tid)?.t);
   E.vol(1);
@@ -1212,10 +1331,11 @@ function tick() {
   if (P.src === 'yt' && !(ytFresh && ytHas === ytOf(TI.get(P.id)?.t))) return;   // the old video's numbers must not count for the new track
   const t = E.time(), d = E.dur(), need = Math.min(HEARD_S, d ? d * 0.5 : HEARD_S);
   if (P.src === 'yt' && d && t > 3) saveLen(P.id, d);
+  if (P.sample && (t < P.start - 0.4 || t > P.end + 0.2) && Date.now() - P.sample.t0 < 4000) return;   // a sample's seek hasn't landed yet
   if (P.mode === 'audition' && P.end) {
     if (t - P.start >= need) bumpHeard(P.id, 1);
     const left = P.end - t; E.vol(left < 0.8 ? Math.max(0, left / 0.8) : 1);
-    if (left <= 0.05) return advance(true);
+    if (left <= 0.05) return P.sample ? sampleDone() : advance(true);
   } else if (P.mode === 'full' && d) { if (t >= need) bumpHeard(P.id, 1); if (!P.full90 && t >= d * 0.9) { P.full90 = true; bumpHeard(P.id, 2); } }
   drawTime();
 }
@@ -1223,6 +1343,7 @@ function drawTime() {
   const e = P.id && TI.get(P.id); if (!e) return; const t = E.time(), d = E.dur();
   $('#p-sub').textContent = (P.mix ? [e.t.a, S.data.crates[e.c]?.name].filter(Boolean).join(' · ') : e.t.a || S.data.crates[e.c]?.name || '') + ' · ' + (!P.mode ? (e.t.a ? 'no link yet' : 'not on this device') : P.mode === 'audition' && P.end ? `${fmt(Math.max(0, P.end - t))} left` : `${fmt(t)} / ${fmt(d) || '0:00'}`);
   if (!seeking) $('#seek').value = d && P.mode ? Math.round(t / d * 1000) : 0;
+  if (S.tab === 'song') drawSongNow();
   $('#seek').setAttribute('aria-valuetext', d && P.mode ? `${fmt(t) || '0:00'} of ${fmt(d)}` : 'Not playing');
 }
 au.addEventListener('timeupdate', () => { if (P.src === 'file') tick(); });
@@ -1270,7 +1391,7 @@ function drawPlayer() {
     <button class="pb" data-act="star" data-fk="p-s" aria-pressed="${!!m.s}" aria-label="Star">${IC.star}</button>`}
     <button class="pb${hasNote(P.id) ? ' has' : ''}" data-act="note" data-fk="p-no" aria-label="Notes on this track${hasNote(P.id) ? ' (has notes)' : ''}">${IC.note}</button>
     <button class="pb" data-act="addto" data-fk="p-a" aria-pressed="${setsOf(P.id).length > 0 || momList().some(x => x.c['k' + P.id])}" aria-label="Add to a moment, final crate or playlist">${IC.plus}</button>`);
-  $('#player .pt').title = S.me === 'dj' ? 'Swipe right to favorite, left to skip' : 'Swipe right to like, left to pass';
+  $('#player .pt').title = (S.me === 'dj' ? 'Swipe right to favorite, left to skip' : 'Swipe right to like, left to pass') + '. Tap for matches and samples.';
   drawTime(); drawNoteDlg(); drawMedia(e, idle);
 }
 let seeking = false;
@@ -1305,7 +1426,11 @@ function swipeVote(v) {
     if (Math.abs(dx) > 8 && !z.hasPointerCapture(pid)) try { z.setPointerCapture(pid); } catch {}
     z.style.setProperty('--sx', dx + 'px'); if (dx > 70) z.dataset.sw = 'up'; else if (dx < -70) z.dataset.sw = 'down'; else delete z.dataset.sw; });
   z.addEventListener('pointerup', () => { if (x0 === null) return; const v = dx > 70 ? 1 : dx < -70 ? -1 : 0; reset(); if (v) swipeVote(v); });
-  z.addEventListener('pointercancel', reset); }
+  z.addEventListener('pointercancel', reset);
+  const pt = $('#player .pt'); pt.tabIndex = 0; pt.setAttribute('role', 'button'); pt.setAttribute('aria-label', 'Open this song: matches and samples');   // a tap on the playing song's title opens its page
+  const openSong = () => { if (P.id) location.hash = '#song-' + encodeURIComponent(P.id); };
+  pt.addEventListener('click', e => { if (e.target.closest('button,a')) return; openSong(); });
+  pt.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSong(); } }); }
 new ResizeObserver(() => document.documentElement.style.setProperty('--pb', $('#player').offsetHeight + 'px')).observe($('#player'));
 new ResizeObserver(() => document.documentElement.style.setProperty('--toph', $('#top').offsetHeight + 'px')).observe($('#top'));
 
@@ -1423,7 +1548,7 @@ async function scanDurations() {   // read track lengths in the background and s
 function exportText(scope, fmtk) {
   const cl = crateList().filter(c => scope !== 'crate' || c.id === S.crateId), sl = setList(), date = new Date().toISOString().slice(0, 10);
   const cell = (l, tid) => { const m = mk(l.id, tid); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.s ? 'star' : '', m.l === 2 ? 'full listen' : m.l === 1 ? 'heard' : ''].filter(Boolean).join(', '); };
-  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets, notes: S.data.notes, moments: S.data.moments, dj: S.data.dj}, null, 2);
+  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets, notes: S.data.notes, moments: S.data.moments, dj: S.data.dj, samples: S.data.samples}, null, 2);
   if (fmtk === 'csv') {
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const head = (scope === 'final' ? ['Final crate', 'Position', 'Block'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star', l.name + ' note']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
@@ -1440,6 +1565,8 @@ function exportText(scope, fmtk) {
     if (ns.length) { o.push(`## Notes`, ``); for (const l of LS) { const mine = ns.filter(n => n.by === l.id); if (!mine.length) continue; o.push(`### ${l.name}`, ``);
       for (const n of mine) { const a = aboutName(n), st = n.kind === 'suggest' && n.st ? ` [${NST.find(s => s[0] === n.st)?.[1]}]` : ''; o.push(`- **${kindName(n.kind)}${a ? ': ' + a : ''}**${st} ${n.body.trim().replace(/\s*\n\s*/g, ' / ')}`); }
       o.push(``); } } }
+  const sps = scope === 'crate' ? [] : smpList();
+  if (sps.length) { o.push(`## Samples`, ``); for (const x of sps) { const t = TI.get(x.tid).t, by = LS.find(l => l.id === x.by); o.push(`- ${tname(t)}: ${fmtT(x.a)}–${fmtT(x.b)}${x.kind ? ' (' + x.kind + ')' : ''}${x.label ? ', ' + x.label : ''}${by ? ' – ' + by.name : ''}`); } o.push(``); }
   const ms = scope === 'crate' ? [] : momList().filter(m => candList(m).length);   // moments with no songs yet are left out
   if (ms.length) { o.push(`## Moments`, ``);
     for (const m of ms) { const st = momState(m);
@@ -1671,6 +1798,15 @@ const ACT = {
     const sid = rid('s'), max = Math.max(0, ...setList().map(s => s.pos)); commit('sets/' + sid, 'set', {name: n, pos: max + 1, items: {}, at: Date.now(), frame: WED_FRAME}); location.hash = '#playlist-' + encodeURIComponent(sid); },
   'pl-rename': async () => { const id = S.plId, s = S.data.sets[id], n = s && await askText('Rename', s.name); if (n && n !== s.name) commit('sets/' + id, 'patch', {name: n}); },
   dj: openDJ,
+  'so-play': () => { const tid = S.songId; if (P.id === tid && P.mode) toggle(); else if (!select(tid, [tid])) toast('This song has no file or link yet.', 'warn'); else P.mode = 'full'; },   // the whole song, to mark samples in
+  'sm-set': el => smSet(el.dataset.w),
+  'sm-kind': el => { SM.kind = el.dataset.k; render(); },
+  'sm-try': () => smTry(),
+  'smp-play': el => { const s = smpList().find(x => x.id === el.dataset.s); if (!s) return; if (P.sample && P.id === s.tid && P.start === s.a && P.end === s.b && !E.paused()) return sampleDone(); playSample(s); },
+  'smp-del': async el => { const s = smpList().find(x => x.id === el.dataset.s); if (!s) return; const by = LS.find(l => l.id === s.by);
+    if (!await confirmDlg('Delete this sample?', `${fmtT(s.a)}–${fmtT(s.b)}${s.label ? ', ' + s.label : ''}${by && s.by !== S.me ? '. ' + by.name + ' marked it.' : ''}`, 'Delete')) return; commit('samples/' + s.id, 'delete'); },
+  'm-only': el => { ls.set('ca:monly', el.dataset.on ? '1' : '0'); render(); },
+  'sa-kind': el => { S.sk = el.dataset.k; render(); },
   'dj-print': () => print(),
   'dj-lock': () => djLeave(),
   fav: () => fav(P.id),
@@ -1708,6 +1844,8 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id === 'cq' || e.target.id === 'nq') { S[e.target.id] = e.target.value; render(); return; }
   if (e.target.id === 'ne-tq') { S.neq = e.target.value; render(); return; }
   if (e.target.id === 'mo-q') { S.moq = e.target.value; render(); return; }
+  if (e.target.id === 'sa-q') { S.sq = e.target.value; render(); return; }
+  if (e.target.id === 'sm-a' || e.target.id === 'sm-b' || e.target.id === 'sm-l') { SM[e.target.id.slice(3)] = e.target.value; return; }
   if (e.target.id === 'ne-body') render();   // the link buttons follow the typing if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); }
   const id = e.target.id; if (NSAVE[id]) { if (!needMe()) return; clearTimeout(NT[id]); NT[id] = setTimeout(() => saveNow(id), 900); } });
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); if (NSAVE[e.target.id]) saveNow(e.target.id); });
@@ -1716,6 +1854,7 @@ addEventListener('pagehide', () => { saveNote(); saveNow('gnote-mine'); saveNow(
 $('#tx-form').addEventListener('submit', e => { e.preventDefault(); const v = $('#tx-in').value.trim(); if (!v && !txEmpty) return; const r = txResolve; txResolve = null; closeDlg('d-text'); r && r(v); });
 $('#d-text').addEventListener('close', () => { const r = txResolve; txResolve = null; r && r(null); });
 document.addEventListener('submit', e => { if (e.target.id !== 'mo-form') return; e.preventDefault(); const i = $('#mo-txt'); if (momAddText(S.moId, i.value)) i.value = ''; else if (!i.value.trim()) i.focus(); });
+document.addEventListener('submit', e => { if (e.target.id !== 'sm-form') return; e.preventDefault(); smSave(); });
 document.addEventListener('submit', async e => { if (e.target.id !== 'dj-form') return; e.preventDefault(); if (await djUnlock($('#dj-code').value)) render(); else $('#dj-code').select(); });
 document.addEventListener('submit', e => { if (e.target.id !== 'adm-form') return; e.preventDefault(); admUnlock($('#adm-pw').value); });
 $('#at-form').addEventListener('submit', e => { e.preventDefault(); const n = $('#at-name').value.trim(); if (!n || !needMe()) return; addToSet(createSet(n), P.id); $('#at-name').value = ''; drawAddTo(); });
@@ -1732,6 +1871,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && sq) { e.target.blur(); return; }   // closes the phone keyboard to show the results   // closes the phone keyboard to show the results
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,dialog')) return;
   const k = e.key.toLowerCase();
+  if (k === '[' || k === ']') { if (S.tab === 'song') smSet(k === '[' ? 'a' : 'b'); return; }
+  if (k === 'm' && P.id) { location.hash = '#song-' + encodeURIComponent(P.id); return; }
   if (/^\d$/.test(k)) { keySeq = (keySeq + k).slice(-4); const seq = keySeq; if (seq.length === 4) codeOk(seq).then(ok => { if (!ok || keySeq !== seq) return; keySeq = ''; if (S.tab === 'dj' && djOk()) location.hash = '#crates'; else { if (!djOk()) djOn(); location.hash = '#dj'; render(); } }); return; }   // typing the code anywhere opens DJ mode, and again closes it
   if (k === ' ') { if (!P.id || e.target.closest('button,a')) return; e.preventDefault(); toggle(); }
   else if (k === 'a') playUnheard();
@@ -1748,12 +1889,13 @@ document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#dropveil
 document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; const list = [...e.dataTransfer.files].find(f => /\.csv$/i.test(f.name)); if (list) return importList(await list.text()); ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
 function route() {
   const h = location.hash, prevNote = S.noteId; saveNote(); saveNow('gnote-mine'); saveNow('ne-body'); if (navOpen) try { $('#navpop').hidePopover(); } catch {}
-  S.noteId = null; S.moId = null;
-  if (h.startsWith('#moment-')) { S.tab = 'moments'; S.moId = decodeURIComponent(h.slice(8)); S.crateId = null; S.plId = null; S.moq = ''; }
+  S.noteId = null; S.moId = null; if (!h.startsWith('#song-')) S.songBack = h || '#crates';
+  if (h.startsWith('#song-')) { S.tab = 'song'; S.songId = decodeURIComponent(h.slice(6)); S.crateId = null; S.plId = null; }
+  else if (h.startsWith('#moment-')) { S.tab = 'moments'; S.moId = decodeURIComponent(h.slice(8)); S.crateId = null; S.plId = null; S.moq = ''; }
   else if (h.startsWith('#note-')) { S.tab = 'notes'; S.noteId = decodeURIComponent(h.slice(6)); S.crateId = null; S.plId = null; if (S.noteId !== prevNote) S.neq = ''; }
   else if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
   else if (h.startsWith('#playlist-')) { S.tab = 'playlists'; S.plId = decodeURIComponent(h.slice(10)); S.crateId = null; }
-  else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#moments' ? 'moments' : h === '#dj' ? 'dj' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
+  else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#moments' ? 'moments' : h === '#dj' ? 'dj' : h === '#samples' ? 'samples' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
   if (prevNote && prevNote !== S.noteId) dropIfEmpty(prevNote);
   window.scrollTo(0, 0); render();
 }
@@ -1786,11 +1928,12 @@ async function start() {
   SharedBackend.sub('notes', m => { S.data.notes = m; });
   SharedBackend.sub('moments', m => { S.data.moments = m; });
   SharedBackend.sub('dj', m => { S.data.dj = m; });
+  SharedBackend.sub('samples', m => { S.data.samples = m; });
   render();
 }
 function startLocal() {
   S.mode = 'local'; Backend = LocalBackend;
-  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}, notes: raw.notes || {}, moments: raw.moments || {}, dj: raw.dj || {}}; } catch {}
+  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}, notes: raw.notes || {}, moments: raw.moments || {}, dj: raw.dj || {}, samples: raw.samples || {}}; } catch {}
   afterData();
 }
 applyTheme();
