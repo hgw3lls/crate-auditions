@@ -231,6 +231,7 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 .smrow{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:0 16px 10px}
 .smclock{font:900 18px var(--mono);letter-spacing:0} .smpair{display:flex} .smpair .btn{border-right:0} .smt{width:86px;font-family:var(--mono);font-weight:800;text-align:center} .smt[aria-invalid]{border-color:var(--warn);color:var(--warn)} .smk-k .chip{flex:1;padding-left:6px;padding-right:6px;font-size:12px} #so-t{font-size:clamp(28px,8vw,44px);line-height:1} .btn:disabled{opacity:.35;cursor:default}
 .smk .chips{padding:0 16px 10px} .smk form{padding:0 16px 6px;gap:8px;flex-wrap:wrap} .smk form input{flex:1 1 180px}
+a.btn{text-decoration:none} #cue-res{margin:0 -16px} #cue-res:empty{display:none} .cued{padding:12px 0 14px;border-bottom:3px solid var(--fg)} .cued .inl,.cued .acts{padding:0 16px 10px} .cued .acts{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:0}
 .smp{display:flex;align-items:stretch} .smp>.row{flex:1;min-width:0;gap:10px} .smp.on{background:var(--fg);color:var(--bg)} .smp .pi{flex:none;display:grid;place-items:center;width:20px}
 .djb{border-top:3px solid var(--fg)}
 .djm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 16px 12px 52px;border-bottom:1px solid var(--fg);font-weight:800}
@@ -315,9 +316,15 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
   <div class="acts"><button class="btn" type="button" data-act="tx-cancel">Cancel</button><button class="btn pri" type="submit" id="tx-ok">Save</button></div>
 </form></dialog>
 
+<dialog id="d-cuepick" closedby="any" aria-labelledby="cp-t"><div class="dlg">
+  <h2 id="cp-t">Add to a cue sheet</h2>
+  <p id="cp-what" class="sm mut"></p>
+  <div id="cp-list"></div>
+</div></dialog>
 <dialog id="d-addto" closedby="any" aria-labelledby="at-t"><div class="dlg">
   <h2 id="at-t">Add to</h2>
   <p id="at-track" class="sm mut"></p>
+  <div id="at-cue"></div>
   <div id="at-mom"></div>
   <div id="at-list"></div>
   <form id="at-form" class="inl"><input type="text" id="at-name" maxlength="60" placeholder="New crate, like Dinner" aria-label="New final crate" autocomplete="off"><button class="btn" type="submit">Add</button></form>
@@ -372,7 +379,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 
 /* ---------- state ---------- */
 const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail: false, refused: false, migrated: false,
-  data: {crates: {}, listeners: {}, marks: {}, sets: {}, notes: {}, moments: {}, dj: {}, samples: {}}, me: null, songId: null, sq: '', sk: '', moId: null, moq: '',   // moId, moq: the moment open and its song search
+  data: {crates: {}, listeners: {}, marks: {}, sets: {}, notes: {}, moments: {}, dj: {}, samples: {}, cues: {}}, me: null, songId: null, sq: '', sk: '', cueId: null, cueEd: null, cueq: '', moId: null, moq: '',   // moId, moq: the moment open and its song search
   noteId: null, nk: 'all', nq: '', neq: '', nw: ls.get('ca:nw') || 'me',   // Notes: the note open, kind filter, search, song search in a note, whose notes
   tab: 'crates', crateId: null, plId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
   audLen: +(ls.get('ca:audLen') || 30), shuffle: ls.get('ca:shuffle') === '1', auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
@@ -605,21 +612,22 @@ function draw() {
   const song = S.tab === 'song';
   const deep = c || S.tab === 'admin' || S.tab === 'dj' || (S.tab === 'notes' && !ned);   // inside a crate, Notes or Manage crates, Crates is the way back; inside a playlist, Playlists is; inside a note, Notes is
   // one dropdown for Crates, Playlists and Likes; inside a crate or playlist a back arrow sits beside it and the button names where you are
-  const here = song ? 'Song' : c ? c.name : pl ? pl.name : mo ? mo.name : ned ? 'Note' : {crates: 'Crates', playlists: 'Playlists', moments: 'Moments', starred: 'Likes', admin: 'Manage crates', notes: 'Notes', dj: 'DJ mode', samples: 'Samples'}[S.tab] || 'Crates';
-  const back = song ? [S.songBack && S.songBack !== location.hash ? S.songBack : '#crates', 'where you were'] : deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : mo ? ['#moments', 'Moments'] : ned ? ['#notes', 'Notes'] : null;
+  const cue = S.tab === 'cues' && S.cueId ? cueSheets().find(x => x.id === S.cueId) || {name: 'Cue sheet'} : null;
+  const here = song ? 'Song' : cue ? cue.name : c ? c.name : pl ? pl.name : mo ? mo.name : ned ? 'Note' : {crates: 'Crates', playlists: 'Playlists', moments: 'Moments', starred: 'Likes', admin: 'Manage crates', notes: 'Notes', dj: 'DJ mode', samples: 'Samples', cues: 'Cue sheets'}[S.tab] || 'Crates';
+  const back = song ? [S.songBack && S.songBack !== location.hash ? S.songBack : '#crates', 'where you were'] : cue ? ['#cues', 'Cue sheets'] : deep ? ['#crates', 'Crates'] : pl ? ['#playlists', 'Playlists'] : mo ? ['#moments', 'Moments'] : ned ? ['#notes', 'Notes'] : null;
   if (S.tab === 'notes') $('#notesb').setAttribute('aria-current', 'page'); else $('#notesb').removeAttribute('aria-current');
   setHTML($('#lead'), (back ? `<a class="bk" href="${back[0]}" aria-label="Back to ${back[1]}">‹</a>` : '') +
-    `<button id="navb" popovertarget="navpop" aria-haspopup="true" data-fk="navb" aria-label="${esc(here)}. Go to Crates, Playlists, Moments, Likes or Samples"><span class="t">${esc(here)}</span><span class="cv" aria-hidden="true">▼</span></button>`);
+    `<button id="navb" popovertarget="navpop" aria-haspopup="true" data-fk="navb" aria-label="${esc(here)}. Go to another page"><span class="t">${esc(here)}</span><span class="cv" aria-hidden="true">▼</span></button>`);
   navMark(); fitNav();
-  const on = ['crates', 'playlists', 'moments', 'starred', 'samples'].includes(S.tab) ? S.tab : '';
-  setHTML($('#navpop'), [['crates', 'Crates'], ['playlists', 'Playlists'], ['moments', 'Moments'], ['starred', 'Likes'], ['samples', 'Samples']].map(([k, l]) => `<a href="#${k}"${on === k ? ' aria-current="page"' : ''}>${l}</a>`).join(''));
+  const on = ['crates', 'playlists', 'moments', 'starred', 'samples', 'cues'].includes(S.tab) ? S.tab : '';
+  setHTML($('#navpop'), [['crates', 'Crates'], ['playlists', 'Playlists'], ['moments', 'Moments'], ['starred', 'Likes'], ['samples', 'Samples'], ['cues', 'Cue sheets']].map(([k, l]) => `<a href="#${k}"${on === k ? ' aria-current="page"' : ''}>${l}</a>`).join(''));
   const me = LS.find(l => l.id === S.me);
   const dj = S.me === 'dj';
   setHTML($('#who'), `<span>${dj ? 'DJ' : me ? esc([...me.name][0].toUpperCase()) : 'Who?'}</span>`);
   $('#who').classList.toggle('wide', !me || dj);
   $('#who').setAttribute('aria-label', dj ? 'DJ mode. Switch to T or M.' : me ? `Listening as ${me.name}. Switch listener.` : 'Choose who is listening');
   drawSync(); drawBanner();
-  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'dj') drawDJ(); else if (S.tab === 'song') drawSong(); else if (S.tab === 'samples') drawSamples(); else if (S.tab === 'notes') ned ? drawNoteEd() : drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (S.tab === 'moments') mo ? drawMoment(mo) : drawMoments(); else if (c) drawCrate(c); else drawCrates();
+  if (S.tab === 'admin') drawAdmin(); else if (S.tab === 'dj') drawDJ(); else if (S.tab === 'song') drawSong(); else if (S.tab === 'samples') drawSamples(); else if (S.tab === 'cues') S.cueId ? drawCue() : drawCues(); else if (S.tab === 'notes') ned ? drawNoteEd() : drawNotes(); else if (S.tab === 'starred') drawStarred(); else if (S.tab === 'playlists') pl ? drawPlaylist(pl) : drawPlaylists(); else if (S.tab === 'moments') mo ? drawMoment(mo) : drawMoments(); else if (c) drawCrate(c); else drawCrates();
   drawPlayer();
 }
 function syncState() {
@@ -1149,11 +1157,11 @@ function playSample(s) {
   if (!select(s.tid, [s.tid])) return toast('This song has no file or link yet.', 'warn');
   P.sample = {a: s.a, b: s.b, t0: Date.now()}; P.mode = 'audition'; P.noBump = true;
 }
-function sampleDone() { P.sample = null; E.pause(); E.vol(1); P.mode = 'full'; render(); }
+function sampleDone() { P.sample = null; if (P.cueRun && cueStep(1)) return; P.cueRun = null; E.pause(); E.vol(1); P.mode = 'full'; render(); }
 function smpRowHTML(s, withSong) {
   const e = TI.get(s.tid), by = LS.find(l => l.id === s.by), on = P.sample && P.id === s.tid && P.start === s.a && P.end === s.b, id = esc(s.id);
   const meta = [`${fmtT(s.a)}–${fmtT(s.b)}`, `${Math.round(s.b - s.a)} s`, SKINDS.find(k => k[0] === s.kind)?.[1] || '', by ? 'by ' + esc(whoName(by)) : ''].filter(Boolean).join(' · ');
-  return `<li class="smp${on ? ' on' : ''}"><button class="row" data-act="smp-play" data-s="${id}" data-fk="sp${id}"><span class="pi">${on ? IC.pause : IC.play}</span><span class="g">${withSong ? `<span class="tn">${esc(e.t.t)}</span><span class="sm">${esc(e.t.a)}</span>` : ''}${s.label ? `<span class="${withSong ? 'sm' : 'tn'}">${esc(s.label)}</span>` : ''}<span class="sm mut">${meta}</span></span>${kbOf(s.tid) ? `<span class="kb"><b>${esc(kbOf(s.tid).k)}</b><span>${kbOf(s.tid).b}</span></span>` : ''}</button>${withSong ? `<a class="hop" href="#song-${encodeURIComponent(s.tid)}" aria-label="Open ${esc(e.t.t)}">›</a>` : `<button class="hop" data-act="smp-del" data-s="${id}" aria-label="Delete this sample" data-fk="sd${id}">×</button>`}</li>`;
+  return `<li class="smp${on ? ' on' : ''}"><button class="row" data-act="smp-play" data-s="${id}" data-fk="sp${id}"><span class="pi">${on ? IC.pause : IC.play}</span><span class="g">${withSong ? `<span class="tn">${esc(e.t.t)}</span><span class="sm">${esc(e.t.a)}</span>` : ''}${s.label ? `<span class="${withSong ? 'sm' : 'tn'}">${esc(s.label)}</span>` : ''}<span class="sm mut">${meta}</span></span>${kbOf(s.tid) ? `<span class="kb"><b>${esc(kbOf(s.tid).k)}</b><span>${kbOf(s.tid).b}</span></span>` : ''}</button><button class="hop" data-act="smp-cue" data-s="${id}" aria-label="Add this sample to a cue sheet" data-fk="sq${id}">＋</button>${withSong ? `<a class="hop" href="#song-${encodeURIComponent(s.tid)}" aria-label="Open ${esc(e.t.t)}">›</a>` : `<button class="hop" data-act="smp-del" data-s="${id}" aria-label="Delete this sample" data-fk="sd${id}">×</button>`}</li>`;
 }
 function drawSongNow() {   // the marker's live clock, called from the player's tick
   const el = $('#sm-now'); if (!el) return; const here = P.id === S.songId && P.mode;
@@ -1204,6 +1212,61 @@ async function smSave() {
 function smButtons() { const a = parseT(SM.a), b = parseT(SM.b), sv = $('#sm-form [type=submit]'), tr = $('[data-act="sm-try"]'); if (sv) sv.disabled = a == null || b == null; if (tr) tr.disabled = a == null; }
 function smSet(w) { if (P.id !== S.songId || !P.mode) return; if (P.mode === 'audition' && !P.sample) keepListening(); SM[w] = fmtT(Math.round(E.time() * 10) / 10); if (w === 'a' && parseT(SM.b) != null && parseT(SM.b) <= parseT(SM.a)) SM.b = ''; render(); }
 function smTry() { const a = parseT(SM.a), b = parseT(SM.b); if (a == null) return toast('Set a start first.', 'warn'); playSample({tid: SM.tid, a, b: b != null && b > a ? b : Math.min(a + 10, E.dur() || a + 10)}); }
+
+/* ---------- cue sheets: songs in order, each with an in and out point and a note ----------
+   cues/{id} = {name, at, by, items: {k: {pos, tid, a, b, note, by, at}}}; a and b are seconds and may be missing (the whole song).
+   Each cue keeps its own times, so a later layered audition can start one cue while another plays without changing this. */
+const cueSheets = () => Object.entries(S.data.cues || {}).filter(([, c]) => c && c.name).map(([id, c]) => ({id, name: String(c.name), at: c.at || 0, items: c.items || {}})).sort((a, b) => a.at - b.at);
+const cueItems = sh => Object.entries(sh?.items || {}).filter(([, v]) => v && TI.has(v.tid)).map(([k, v]) => ({k, tid: v.tid, a: typeof v.a === 'number' ? v.a : null, b: typeof v.b === 'number' ? v.b : null, note: String(v.note || ''), pos: v.pos || 0})).sort((x, y) => x.pos - y.pos || natcmp(x.k, y.k));
+const cueTime = d => d < 3600 ? fmt(Math.round(d)) : fmtLong(d);   // a short sheet reads 1:12, not 1 min
+const cueLen = c => { const d = TI.get(c.tid)?.t.d || 0, a = c.a ?? 0, b = c.b ?? d; return b > a ? b - a : 0; };
+let cuePending = null;   // what the cue sheet picker adds: {tid, a, b, note}
+function cueAdd(sid, item) {
+  const sh = cueSheets().find(s => s.id === sid); if (!sh || !needMe()) return;
+  const pos = Math.max(0, ...cueItems(sh).map(c => c.pos)) + 1, v = {pos, tid: item.tid, by: S.me, at: Date.now()};
+  if (item.a != null) v.a = item.a; if (item.b != null) v.b = item.b; if (item.note) v.note = item.note;
+  commit('cues/' + sid, 'patch', {items: {[rid('q')]: v}}); toast(`Added to ${sh.name}: ${TI.get(item.tid).t.t}`);
+}
+async function cueNew(first) { if (!needMe()) return null; const n = await askText('New cue sheet', '', 'Create'); if (!n) return null; const id = rid('c'); commit('cues/' + id, 'set', {name: n, at: Date.now(), by: S.me, items: {}}); if (first) setTimeout(() => cueAdd(id, first), 50); return id; }
+function cuePickHTML() { const ss = cueSheets(); return ss.map(s => `<button class="mi" data-act="cue-pick" data-c="${esc(s.id)}"><span>${esc(s.name)}</span><span class="sm">${plural(cueItems(s).length, 'cue')}</span></button>`).join('') + `<button class="mi" data-act="cue-pick-new"><span>+ New cue sheet</span></button>`; }
+function openCuePick(item) { cuePending = item; const e = TI.get(item.tid); $('#cp-what').textContent = tname(e.t) + (item.a != null ? ` · ${fmtT(item.a)}–${fmtT(item.b)}` : ''); setHTML($('#cp-list'), cuePickHTML()); openDlg('d-cuepick'); }
+function playCue(sid, i) {
+  const sh = cueSheets().find(s => s.id === sid), list = cueItems(sh), c = list[i]; if (!c) { P.cueRun = null; return; }
+  playSample({tid: c.tid, a: c.a ?? 0, b: c.b ?? 1e9}); P.cueRun = {sid, i, k: c.k};
+}
+function cueStep(d) { const r = P.cueRun; if (!r) return false; const n = cueItems(cueSheets().find(s => s.id === r.sid)).length, i = r.i + d; if (i < 0 || i >= n) return false; playCue(r.sid, i); return true; }
+function drawCues() {
+  ensure('cues', `<div class="head"><h1>Cue sheets</h1><p class="sm" id="cs-sub"></p><div class="acts"><button class="btn" data-act="cue-new" data-fk="cs-n">+ New cue sheet</button></div></div><ul class="list" id="cs-list"></ul>`);
+  const ss = cueSheets();
+  $('#cs-sub').textContent = ss.length ? '' : 'Songs in order, each with an in and out point and a note. Play one to hear it through.';
+  setHTML($('#cs-list'), ss.map(s => { const it = cueItems(s), d = it.reduce((a, c) => a + cueLen(c), 0); return `<li><a class="row" href="#cue-${encodeURIComponent(s.id)}"><span class="g"><span class="tn">${esc(s.name)}</span><span class="sm">${[plural(it.length, 'cue'), d ? cueTime(d) : ''].filter(Boolean).join(' · ')}</span></span></a></li>`; }).join('') || '');
+}
+function cueRowHTML(sh, c, i, prev) {
+  const e = TI.get(c.tid), t = e.t, kb = kbOf(c.tid), pk = prev && kbOf(prev.tid), run = P.cueRun?.sid === sh.id && P.cueRun?.k === c.k && P.id === c.tid, open = S.cueEd === c.k, k = esc(c.k);
+  const mix = pk && kb && !keyJump(pk.k, kb.k) && !tempoJump(pk.b, kb.b);
+  const span = c.a != null || c.b != null ? `${fmtT(c.a ?? 0)}–${c.b != null ? fmtT(c.b) : 'end'}` : 'whole song';
+  const here = P.id === c.tid && P.mode;
+  return `<li class="t dj cue${run ? ' on' : ''}" data-k="${k}"><button class="row" data-act="cue-play" data-i="${i}" data-fk="cp${k}"><span class="dn">${i + 1}</span><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), span, c.note ? esc(c.note) : ''].filter(Boolean).join(' · ')}${mix ? ` <span class="tag jw" title="Key and tempo fit the cue before">↔ mixes</span>` : ''}</span></span>${kb ? `<span class="kb"><b>${esc(kb.k)}</b><span>${kb.b}</span></span>` : ''}</button><button class="hop" data-act="cue-ed" data-k="${k}" aria-expanded="${open}" aria-label="Edit cue ${i + 1}" data-fk="ce${k}">${open ? '×' : '⋯'}</button></li>` +
+    (open ? `<li class="cued"><div class="smrow">${[['a', 'In'], ['b', 'Out']].map(([w, n]) => `<span class="smpair"><button class="btn" data-act="cue-now" data-k="${k}" data-w="${w}" data-fk="cn${w}${k}"${here ? '' : ' disabled'} title="${here ? 'Set to where the song is now' : 'Play this cue to set it from the song'}">${n}</button><input class="smt" data-cue="${k}" data-w="${w}" inputmode="decimal" autocomplete="off" spellcheck="false" value="${c[w] != null ? fmtT(c[w]) : ''}" placeholder="${w === 'a' ? '0:00' : 'end'}" aria-label="${n} time" data-fk="ct${w}${k}"></span>`).join('')}</div>
+      <div class="inl"><input data-cue="${k}" data-w="note" maxlength="120" autocomplete="off" value="${esc(c.note)}" placeholder="Note, e.g. mix out on the horns" aria-label="Note" data-fk="ctn${k}"></div>
+      <div class="acts"><button class="btn" data-act="cue-mv" data-k="${k}" data-d="-1" data-fk="cu${k}"${i ? '' : ' disabled'} aria-label="Move up">↑</button><button class="btn" data-act="cue-mv" data-k="${k}" data-d="1" data-fk="cd${k}" aria-label="Move down">↓</button><a class="btn" href="#song-${encodeURIComponent(c.tid)}">Song page</a><span class="sp"></span><button class="btn" data-act="cue-rm" data-k="${k}" data-fk="cr${k}">Remove</button></div></li>` : '');
+}
+function drawCue() {
+  const sh = cueSheets().find(s => s.id === S.cueId);
+  if (!sh) { ensure('cue-gone', `<div class="empty mut">${S.loading ? 'Connecting…' : 'That cue sheet was deleted. <a href="#cues">Back to Cue sheets</a>'}</div>`); return; }
+  ensure('cue:' + sh.id, `<div class="head"><h1 id="cu-name"></h1><div class="facts"><p class="sm" id="cu-sub"></p><span class="pl-tools"><button class="lnk" data-act="cue-ren">Rename</button><button class="lnk" data-act="cue-del">Delete</button></span></div><div class="acts" id="cu-acts"></div></div>
+    <ul class="list" id="cu-list"></ul>
+    <div class="moadd"><label class="sm" for="cue-q">Add a song</label><input type="search" id="cue-q" enterkeyhint="search" autocomplete="off" placeholder="Search the crates"><ul class="list" id="cue-res"></ul></div>`);
+  const it = cueItems(sh), d = it.reduce((a, c) => a + cueLen(c), 0), running = P.cueRun?.sid === sh.id && P.mode && !E.paused();
+  $('#cu-name').textContent = sh.name;
+  $('#cu-sub').textContent = [plural(it.length, 'cue'), d ? cueTime(d) : ''].filter(Boolean).join(' · ');
+  setHTML($('#cu-acts'), it.length ? `<button class="btn pri" data-act="${running ? 'toggle' : 'cue-play'}" data-i="0" data-fk="cu-p">${running ? IC.pause + ' Pause' : IC.play + ' Play from the top'}</button>` : '');
+  setHTML($('#cu-list'), it.length ? it.map((c, i) => cueRowHTML(sh, c, i, it[i - 1])).join('') : `<li class="empty mut">No cues yet. Search below, or press + in the player to add the song that’s playing. Samples can be added from their ＋.</li>`);
+  const qi = $('#cue-q'); if (document.activeElement !== qi && qi.value !== (S.cueq || '')) qi.value = S.cueq || '';
+  const w = fold(S.cueq || '').trim().length >= 2 ? findWords(S.cueq) : [];
+  const hits = w.length ? crateList().flatMap(cr => cr.tracks.filter(t => matches(t, cr.name, w)).map(t => ({t, cr}))).slice(0, 8) : [];
+  setHTML($('#cue-res'), hits.map(({t, cr}) => `<li><button class="row" data-act="cue-addq" data-tid="${esc(t.id)}" data-fk="ca${esc(t.id)}"><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), esc(cr.name), kbOf(t.id) ? kbOf(t.id).k + ' · ' + kbOf(t.id).b : ''].filter(Boolean).join(' · ')}</span></span><span class="sm">Add</span></button></li>`).join(''));
+}
 
 /* ---------- manage: switch crates and tracks on or off for everyone. The password keeps the page out of the way; it is not security, since the page's code is public ---------- */
 const ADM_HASH = '4dea5c7cb70f50322ec9d734aa4aa078be9227c05251e18991c596f387552370', ADM_KEY = 'ca:admin', admOpen = new Set();
@@ -1301,7 +1364,7 @@ function select(tid, queue, unheardOnly, mixed) {
     }
     P.queue = queue;
   }
-  P.qi = P.queue.indexOf(tid); P.id = tid; P.sample = null; P.full90 = false; P.armed = false; P.noBump = false; P.start = P.end = 0;
+  P.qi = P.queue.indexOf(tid); P.id = tid; P.sample = null; P.cueRun = null; P.full90 = false; P.armed = false; P.noBump = false; P.start = P.end = 0;
   if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
   const file = Files.get(tid), vid = file ? '' : ytOf(TI.get(tid)?.t);
   E.vol(1);
@@ -1349,6 +1412,7 @@ au.addEventListener('ended', () => { if (!P.id || P.src !== 'file') return; bump
 au.addEventListener('play', drawPlayer); au.addEventListener('pause', drawPlayer);
 au.addEventListener('error', () => { if (P.id && P.src === 'file' && au.getAttribute('src')) toast('This file can’t be played in this browser.', 'warn'); });
 function advance(auto) {
+  if (!auto && P.cueRun && cueStep(1)) return;   // in a cue sheet, Next goes to the next cue
   const rest = () => { E.pause(); E.vol(1); if (P.mode === 'audition') P.mode = 'full'; render(); };
   if (auto && !S.auto) return rest();
   for (let i = P.qi + 1; i < P.queue.length; i++) { const id = P.queue[i]; if (!VIS.has(id) || (P.unheardOnly && mk(S.me, id).l) || (auto && !playable(id))) continue; select(id); return; }
@@ -1359,7 +1423,7 @@ function prevTap() {   // one tap: back to the start of this track; again within
   if (P.mode && E.time() - s0 > 3) { E.seek(s0); E.play(); drawTime(); return; }
   back();
 }
-function back() { for (let i = P.qi - 1; i >= 0; i--) if (VIS.has(P.queue[i])) return select(P.queue[i]); if (P.mode) E.seek(P.mode === 'audition' ? P.start : 0); }
+function back() { if (P.cueRun && cueStep(-1)) return; for (let i = P.qi - 1; i >= 0; i--) if (VIS.has(P.queue[i])) return select(P.queue[i]); if (P.mode) E.seek(P.mode === 'audition' ? P.start : 0); }
 function stopPlayer() { au.pause(); if (au.getAttribute('src')) { au.removeAttribute('src'); au.load(); } ytStop(); if (P.url) { URL.revokeObjectURL(P.url); P.url = null; } P.id = null; P.mode = null; P.src = null; P.queue = []; }
 function setPlayMode(m) {   // Quick or Full for every track from now on, the one playing included
   S.playMode = m; ls.set('ca:mode', m);
@@ -1376,7 +1440,7 @@ function drawPlayer() {
   el.hidden = !e; if (!e) return drawMedia(null);
   const m = mk(S.me, P.id), idle = E.paused() || !P.mode, find = $('#p-find');
   $('#p-title').textContent = e.t.t; $('#p-mode').hidden = !P.mode;
-  setHTML($('#p-mode'), `<button data-act="shuf" data-fk="pp-s" aria-pressed="${S.shuffle}" aria-label="Shuffle" title="Shuffle">${IC.shuffle}</button><button data-act="pmode" data-m="audition" data-fk="pp-a" aria-pressed="${P.mode === 'audition'}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pp-f" aria-pressed="${P.mode === 'full'}">Full</button>`); $('#seek').disabled = !P.mode; $('#yt').hidden = P.src !== 'yt'; $('#yt').classList.toggle('off', !ytShow);
+  setHTML($('#p-mode'), `<button data-act="shuf" data-fk="pp-s" aria-pressed="${S.shuffle}" aria-label="Shuffle" title="Shuffle">${IC.shuffle}</button><button data-act="pmode" data-m="audition" data-fk="pp-a" aria-pressed="${P.mode === 'audition' && !P.sample}">Quick ${S.audLen}s</button><button data-act="pmode" data-m="full" data-fk="pp-f" aria-pressed="${P.mode === 'full'}">Full</button>`); $('#seek').disabled = !P.mode; $('#yt').hidden = P.src !== 'yt'; $('#yt').classList.toggle('off', !ytShow);
   find.hidden = !!P.mode; if (!P.mode) find.href = searchUrl(e.t);
   const ctl = $('#p-ctl'); ctl.dataset.t = P.id;
   setHTML(ctl, `<button class="pb" data-act="prev" data-fk="p-b" aria-label="Back to the start. Twice for the previous track.">${IC.prev}</button>
@@ -1546,7 +1610,7 @@ async function scanDurations() {   // read track lengths in the background and s
 function exportText(scope, fmtk) {
   const cl = crateList().filter(c => scope !== 'crate' || c.id === S.crateId), sl = setList(), date = new Date().toISOString().slice(0, 10);
   const cell = (l, tid) => { const m = mk(l.id, tid); return [m.v === 1 ? 'up' : m.v === -1 ? 'down' : '', m.s ? 'star' : '', m.l === 2 ? 'full listen' : m.l === 1 ? 'heard' : ''].filter(Boolean).join(', '); };
-  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets, notes: S.data.notes, moments: S.data.moments, dj: S.data.dj, samples: S.data.samples}, null, 2);
+  if (fmtk === 'json') return JSON.stringify({app: 'Crate auditions', exported: new Date().toISOString(), listeners: S.data.listeners, crates: Object.fromEntries(cl.map(c => [c.id, S.data.crates[c.id]])), marks: S.data.marks, finalCrates: S.data.sets, notes: S.data.notes, moments: S.data.moments, dj: S.data.dj, samples: S.data.samples, cues: S.data.cues}, null, 2);
   if (fmtk === 'csv') {
     const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const head = (scope === 'final' ? ['Final crate', 'Position', 'Block'] : []).concat(['Crate', 'Artist', 'Track', 'File', 'Length'], LS.flatMap(l => [l.name + ' vote', l.name + ' heard', l.name + ' star', l.name + ' note']), ['YouTube'], scope === 'final' ? [] : ['Final crates']);
@@ -1565,6 +1629,8 @@ function exportText(scope, fmtk) {
       o.push(``); } } }
   const sps = scope === 'crate' ? [] : smpList();
   if (sps.length) { o.push(`## Samples`, ``); for (const x of sps) { const t = TI.get(x.tid).t, by = LS.find(l => l.id === x.by); o.push(`- ${tname(t)}: ${fmtT(x.a)}–${fmtT(x.b)}${x.kind ? ' (' + x.kind + ')' : ''}${x.label ? ', ' + x.label : ''}${by ? ' – ' + by.name : ''}`); } o.push(``); }
+  const css = scope === 'crate' ? [] : cueSheets().filter(sh => cueItems(sh).length);
+  if (css.length) { o.push(`## Cue sheets`, ``); for (const sh of css) { o.push(`### ${sh.name}`, ``); cueItems(sh).forEach((c, n) => o.push(`${n + 1}. ${tname(TI.get(c.tid).t)}: ${c.a != null || c.b != null ? `${fmtT(c.a ?? 0)}–${c.b != null ? fmtT(c.b) : 'end'}` : 'whole song'}${kbOf(c.tid) ? ` (${kbOf(c.tid).k}, ${kbOf(c.tid).b} BPM)` : ''}${c.note ? ' – ' + c.note : ''}`)); o.push(``); } }
   const ms = scope === 'crate' ? [] : momList().filter(m => candList(m).length);   // moments with no songs yet are left out
   if (ms.length) { o.push(`## Moments`, ``);
     for (const m of ms) { const st = momState(m);
@@ -1635,7 +1701,8 @@ function openMenu() {
 function drawAddTo() {
   const e = TI.get(P.id); if (!e) return; $('#at-track').textContent = tname(e.t);
   const ms = momList();
-  $('#at-mom').innerHTML = ms.length ? `<p class="sm">Moments</p>` + ms.map(m => `<label class="mi"><span>${esc(m.name)}${m.time ? ` <span class="sm">${esc(m.time)}</span>` : ''}</span><input type="checkbox" data-mom="${esc(m.id)}" id="am-${esc(m.id)}"${m.c['k' + P.id] ? ' checked' : ''}></label>`).join('') + `<p class="sm" style="margin-top:14px">Final crates and playlists</p>` : '';
+  $('#at-mom').innerHTML = ms.length ? ms.map(m => `<label class="mi"><span>${esc(m.name)}${m.time ? ` <span class="sm">${esc(m.time)}</span>` : ''}</span><input type="checkbox" data-mom="${esc(m.id)}" id="am-${esc(m.id)}"${m.c['k' + P.id] ? ' checked' : ''}></label>`).join('') + `<p class="sm" style="margin-top:14px">Final crates and playlists</p>` : '';
+  setHTML($('#at-cue'), `<p class="sm">Cue sheets</p>` + cuePickHTML() + (momList().length ? `<p class="sm" style="margin-top:14px">Moments</p>` : '')); cuePending = {tid: P.id};
   $('#at-list').innerHTML = setList().map(s => `<label class="mi"><span>${esc(s.name)}${s.frame ? ' <span class="sm">playlist, goes under Added later</span>' : ''}</span><input type="checkbox" data-set="${esc(s.id)}" id="at-${esc(s.id)}"${s.items[P.id] ? ' checked' : ''}></label>`).join('');
 }
 
@@ -1804,6 +1871,21 @@ const ACT = {
   'smp-del': async el => { const s = smpList().find(x => x.id === el.dataset.s); if (!s) return; const by = LS.find(l => l.id === s.by);
     if (!await confirmDlg('Delete this sample?', `${fmtT(s.a)}–${fmtT(s.b)}${s.label ? ', ' + s.label : ''}${by && s.by !== S.me ? '. ' + by.name + ' marked it.' : ''}`, 'Delete')) return; commit('samples/' + s.id, 'delete'); },
   'm-only': el => { ls.set('ca:monly', el.dataset.on ? '1' : '0'); render(); },
+  'cue-new': () => cueNew().then(id => { if (id) location.hash = '#cue-' + id; }),
+  'cue-pick': el => { const it = cuePending; closeDlg('d-cuepick'); closeDlg('d-addto'); if (it) cueAdd(el.dataset.c, it); },
+  'cue-pick-new': async () => { const it = cuePending; closeDlg('d-cuepick'); closeDlg('d-addto'); await cueNew(it); },
+  'smp-cue': el => { const x = smpList().find(v => v.id === el.dataset.s); if (x) openCuePick({tid: x.tid, a: x.a, b: x.b, note: x.label}); },
+  'cue-play': el => { const sh = cueSheets().find(s => s.id === S.cueId); if (!sh) return; const i = +el.dataset.i || 0, c = cueItems(sh)[i];
+    if (P.cueRun?.sid === sh.id && P.cueRun.k === c?.k && P.id === c.tid && P.mode) return toggle(); playCue(sh.id, i); },
+  'cue-ed': el => { S.cueEd = S.cueEd === el.dataset.k ? null : el.dataset.k; render(); },
+  'cue-now': el => { const sh = cueSheets().find(s => s.id === S.cueId), c = sh && cueItems(sh).find(x => x.k === el.dataset.k); if (!c || P.id !== c.tid || !P.mode) return;
+    commit('cues/' + sh.id, 'patch', {items: {[c.k]: {[el.dataset.w]: Math.round(E.time() * 10) / 10}}}); },
+  'cue-mv': el => { const sh = cueSheets().find(s => s.id === S.cueId); if (!sh) return; const it = cueItems(sh), i = it.findIndex(x => x.k === el.dataset.k), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= it.length) return;
+    const items = {}; it.forEach((c, n) => { const to = n === i ? j : n === j ? i : n; if (c.pos !== to + 1) items[c.k] = {pos: to + 1}; }); commit('cues/' + sh.id, 'patch', {items}); },
+  'cue-rm': el => { const sh = cueSheets().find(s => s.id === S.cueId); if (!sh) return; commit('cues/' + sh.id, 'patch', {items: {[el.dataset.k]: null}}); S.cueEd = null; toast('Cue removed.'); },
+  'cue-addq': el => { const tid = el.dataset.tid; if (S.cueId) cueAdd(S.cueId, {tid}); },
+  'cue-ren': async () => { const sh = cueSheets().find(s => s.id === S.cueId); if (!sh) return; const n = await askText('Rename cue sheet', sh.name, 'Rename'); if (n && n !== sh.name) commit('cues/' + sh.id, 'patch', {name: n}); },
+  'cue-del': async () => { const sh = cueSheets().find(s => s.id === S.cueId); if (!sh) return; if (!await confirmDlg('Delete this cue sheet?', `${sh.name}, ${plural(cueItems(sh).length, 'cue')}. The songs stay in their crates.`, 'Delete')) return; commit('cues/' + sh.id, 'delete'); location.hash = '#cues'; },
   'sa-kind': el => { S.sk = el.dataset.k; render(); },
   'dj-print': () => print(),
   'dj-lock': () => djLeave(),
@@ -1827,6 +1909,11 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const fn = ACT[el.dataset.act]; if (fn) fn(el, el.closest('[data-t]')?.dataset.t);
 });
+document.addEventListener('change', e => { const k = e.target.dataset?.cue; if (!k || !S.cueId) return;   // a cue's in, out or note, saved when you leave the field
+  const w = e.target.dataset.w, v = e.target.value.trim();
+  if (w === 'note') return commit('cues/' + S.cueId, 'patch', {items: {[k]: {note: v}}});
+  const t = v ? parseT(v) : null; if (v && t == null) { e.target.setAttribute('aria-invalid', 'true'); return toast('Type a time like 1:25 or 85.2', 'warn'); }
+  e.target.removeAttribute('aria-invalid'); e.target.value = t == null ? '' : fmtT(t); commit('cues/' + S.cueId, 'patch', {items: {[k]: {[w]: t}}}); });
 document.addEventListener('change', e => { if (e.target.id !== 'sm-a' && e.target.id !== 'sm-b') return;   // a typed time is tidied once you leave the field
   const v = e.target.value.trim(), t = parseT(v), w = e.target.id.slice(3);
   if (!v) { SM[w] = ''; } else if (t == null) { e.target.setAttribute('aria-invalid', 'true'); return toast('Type a time like 1:25 or 85.2', 'warn'); } else SM[w] = fmtT(t);
@@ -1847,6 +1934,7 @@ document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id
   if (e.target.id === 'ne-tq') { S.neq = e.target.value; render(); return; }
   if (e.target.id === 'mo-q') { S.moq = e.target.value; render(); return; }
   if (e.target.id === 'sa-q') { S.sq = e.target.value; render(); return; }
+  if (e.target.id === 'cue-q') { S.cueq = e.target.value; render(); return; }
   if (e.target.id === 'sm-a' || e.target.id === 'sm-b' || e.target.id === 'sm-l') { SM[e.target.id.slice(3)] = e.target.value; smButtons(); return; }
   if (e.target.id === 'ne-body') render();   // the link buttons follow the typing if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); }
   const id = e.target.id; if (NSAVE[id]) { if (!needMe()) return; clearTimeout(NT[id]); NT[id] = setTimeout(() => saveNow(id), 900); } });
@@ -1868,7 +1956,7 @@ for (const d of $$('dialog[closedby="any"]')) {   // every panel gets a Close ba
 }
 let keySeq = '';   // the last digits typed, for the DJ code
 document.addEventListener('keydown', e => {
-  const sq = {q: 'q', cq: 'cq', nq: 'nq', 'mo-q': 'moq'}[e.target.id];
+  const sq = {q: 'q', cq: 'cq', nq: 'nq', 'mo-q': 'moq', 'cue-q': 'cueq'}[e.target.id];
   if (e.key === 'Escape' && sq && e.target.value) { e.preventDefault(); e.target.value = S[sq] = ''; render(); return; }
   if (e.key === 'Enter' && sq) { e.target.blur(); return; }   // closes the phone keyboard to show the results   // closes the phone keyboard to show the results
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,dialog')) return;
@@ -1891,13 +1979,14 @@ document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#dropveil
 document.addEventListener('drop', async e => { if (!fileDrag(e)) return; e.preventDefault(); $('#dropveil').hidden = true; const list = [...e.dataTransfer.files].find(f => /\.csv$/i.test(f.name)); if (list) return importList(await list.text()); ingest(await entriesFromDrop(e.dataTransfer), $('#loose-name').value.trim()); });
 function route() {
   const h = location.hash, prevNote = S.noteId; saveNote(); saveNow('gnote-mine'); saveNow('ne-body'); if (navOpen) try { $('#navpop').hidePopover(); } catch {}
-  S.noteId = null; S.moId = null; if (!h.startsWith('#song-')) S.songBack = h || '#crates';
-  if (h.startsWith('#song-')) { S.tab = 'song'; S.songId = decodeURIComponent(h.slice(6)); S.crateId = null; S.plId = null; }
+  S.noteId = null; S.moId = null; if (!h.startsWith('#cue-')) S.cueId = null; if (!h.startsWith('#song-')) S.songBack = h || '#crates';
+  if (h.startsWith('#cue-')) { const id = decodeURIComponent(h.slice(5)); if (id !== S.cueId) { S.cueEd = null; S.cueq = ''; } S.tab = 'cues'; S.cueId = id; S.crateId = null; S.plId = null; }
+  else if (h.startsWith('#song-')) { S.tab = 'song'; S.songId = decodeURIComponent(h.slice(6)); S.crateId = null; S.plId = null; }
   else if (h.startsWith('#moment-')) { S.tab = 'moments'; S.moId = decodeURIComponent(h.slice(8)); S.crateId = null; S.plId = null; S.moq = ''; }
   else if (h.startsWith('#note-')) { S.tab = 'notes'; S.noteId = decodeURIComponent(h.slice(6)); S.crateId = null; S.plId = null; if (S.noteId !== prevNote) S.neq = ''; }
   else if (h.startsWith('#crate-')) { const id = decodeURIComponent(h.slice(7)); if (id !== S.crateId) { S.filter = 'all'; S.cq = ''; } S.tab = 'crates'; S.crateId = id; }
   else if (h.startsWith('#playlist-')) { S.tab = 'playlists'; S.plId = decodeURIComponent(h.slice(10)); S.crateId = null; }
-  else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#moments' ? 'moments' : h === '#dj' ? 'dj' : h === '#samples' ? 'samples' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
+  else { S.tab = h === '#starred' ? 'starred' : h === '#playlists' ? 'playlists' : h === '#moments' ? 'moments' : h === '#dj' ? 'dj' : h === '#samples' ? 'samples' : h === '#cues' ? 'cues' : h === '#admin' ? 'admin' : h === '#notes' ? 'notes' : 'crates'; S.crateId = null; S.plId = null; }
   if (prevNote && prevNote !== S.noteId) dropIfEmpty(prevNote);
   window.scrollTo(0, 0); render();
 }
@@ -1931,11 +2020,12 @@ async function start() {
   SharedBackend.sub('moments', m => { S.data.moments = m; });
   SharedBackend.sub('dj', m => { S.data.dj = m; });
   SharedBackend.sub('samples', m => { S.data.samples = m; });
+  SharedBackend.sub('cues', m => { S.data.cues = m; });
   render();
 }
 function startLocal() {
   S.mode = 'local'; Backend = LocalBackend;
-  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}, notes: raw.notes || {}, moments: raw.moments || {}, dj: raw.dj || {}, samples: raw.samples || {}}; } catch {}
+  try { const raw = JSON.parse(ls.get(LKEY) || 'null'); if (raw && raw.crates) S.data = {crates: raw.crates || {}, listeners: raw.listeners || {}, marks: raw.marks || {}, sets: raw.sets || {}, notes: raw.notes || {}, moments: raw.moments || {}, dj: raw.dj || {}, samples: raw.samples || {}, cues: raw.cues || {}}; } catch {}
   afterData();
 }
 applyTheme();
