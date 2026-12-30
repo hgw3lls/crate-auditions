@@ -51,9 +51,9 @@ p{margin:0}
 #navpop a:first-child{border-top:0}
 #navpop a[aria-current]{background:var(--fg);color:var(--bg)}
 .icb{width:46px;min-height:52px;display:grid;place-items:center;flex:none;border-left:2px solid var(--fg)}
-#sync i{width:20px;height:20px;background:var(--fg);border:3px solid var(--fg);display:block}
+#sync i{width:10px;height:10px;background:var(--fg);border:2px solid var(--fg);display:block}
 #sync[data-s="saving"] i{background:linear-gradient(90deg,var(--fg) 50%,var(--bg) 50%)}
-#sync[data-s="warn"] i{background:var(--warn);border-color:var(--warn)}
+#sync[data-s="warn"] i{background:var(--warn);border-color:var(--warn);width:18px;height:18px}
 #sync[data-s="local"] i{background:var(--bg)}
 #who span{font-weight:900;font-size:26px;line-height:1;white-space:nowrap}
 #who.wide{width:auto;padding:0 12px} #who.wide span{font-size:16px;text-transform:uppercase}
@@ -137,7 +137,7 @@ h2.sec{margin:0}
 #seek::-moz-range-thumb{width:14px;height:22px;background:var(--fg);border:0;border-radius:0}
 #seek:disabled{opacity:.25}
 .p1{display:flex;align-items:center;gap:10px;padding:0 16px 8px}
-.pt{flex:1;min-width:0}
+.pt{flex:1;min-width:0;display:flex;align-items:center;gap:6px;cursor:pointer} .ptx{flex:1;min-width:0} #p-sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .pgo{flex:none;font:900 22px/1 var(--mono);padding:0 4px}
 #p-title{display:block;font-weight:900;text-transform:uppercase;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #p-sub{font:12px/1.4 var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 #p-mode{flex:none}
@@ -225,13 +225,12 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 .o.fv{color:var(--fg)}
 /* a song's page: matches and samples */
 .t.dj{display:flex;align-items:stretch} .t.dj>.row{flex:1;min-width:0}
-.hop{flex:none;width:44px;display:grid;place-items:center;font:900 22px var(--mono);border-left:1px solid var(--fg);border-bottom:1px solid var(--fg)}
+.hop{flex:none;width:44px;display:grid;text-decoration:none;place-items:center;font:900 22px var(--mono);border-left:1px solid var(--fg);border-bottom:1px solid var(--fg)}
 .mnote{padding:0 16px 8px} #so-only{padding-top:14px}
-.smk{border-bottom:3px solid var(--fg);padding-bottom:12px} .smk .sec{border:0} .smk-off{padding:12px 16px}
+.smk{border-bottom:3px solid var(--fg);padding-bottom:12px} .smk:empty{display:none} .smk .sec{border:0;display:flex;justify-content:space-between;align-items:baseline}
 .smrow{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:0 16px 10px}
-.smclock{display:grid;min-width:72px} .smclock b{font:900 22px var(--mono)}
-.smf{display:grid;gap:2px} .smf input{width:84px;font-family:var(--mono)}
-.smk .chips{padding:0 16px 10px} .smk form{padding:0 16px 6px;gap:8px;flex-wrap:wrap} .smk form input{flex:1 1 180px} .smk>p{padding:0 16px}
+.smclock{font:900 18px var(--mono);letter-spacing:0} .smrow .btn b{font-family:var(--mono);margin-left:6px} .smrow .btn.set{background:var(--fg);color:var(--bg)} .smk-k .chip{flex:1;padding-left:6px;padding-right:6px;font-size:12px} #so-t{font-size:clamp(28px,8vw,44px);line-height:1} .btn:disabled{opacity:.35;cursor:default}
+.smk .chips{padding:0 16px 10px} .smk form{padding:0 16px 6px;gap:8px;flex-wrap:wrap} .smk form input{flex:1 1 180px}
 .smp{display:flex;align-items:stretch} .smp>.row{flex:1;min-width:0;gap:10px} .smp.on{background:var(--fg);color:var(--bg)} .smp .pi{flex:none;display:grid;place-items:center;width:20px}
 .djb{border-top:3px solid var(--fg)}
 .djm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 16px 12px 52px;border-bottom:1px solid var(--fg);font-weight:800}
@@ -267,7 +266,7 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 <footer id="player" hidden><div class="in">
   <div id="yt" class="off" hidden><div id="yt-p"></div></div>
   <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in track">
-  <div class="p1"><div class="pt"><span id="p-title"></span><span id="p-sub"></span></div><span class="seg" id="p-mode" role="group" aria-label="Shuffle and how tracks play"></span><a id="p-find" target="_blank" rel="noopener" hidden>Find on YouTube ↗</a></div>
+  <div class="p1"><div class="pt"><span class="ptx"><span id="p-title"></span><span id="p-sub"></span></span><span class="pgo" aria-hidden="true">›</span></div><span class="seg" id="p-mode" role="group" aria-label="Shuffle and how tracks play"></span><a id="p-find" target="_blank" rel="noopener" hidden>Find on YouTube ↗</a></div>
   <div class="p2" id="p-ctl"></div>
 </div></footer>
 <audio id="au" preload="auto"></audio>
@@ -555,7 +554,7 @@ function quickFilters() {   // [key, label, test]; the ones about "me" only once
 const findWords = q => fold(q).trim().split(/\s+/).filter(Boolean);
 const matches = (t, cname, words) => { if (!words.length) return true; const hay = fold([t.a, t.t, t.g, t.yr, cname].join(' ')); return words.every(w => hay.includes(w)); };
 function chipsHTML(defs, tracks, cur, act) {   // one row of quick filter chips with counts
-  return defs.map(([k, label, test]) => `<button class="chip" data-act="${act}" data-f="${k}" data-fk="${act}-${k}" aria-pressed="${cur === k}">${esc(label)} ${tracks.filter(t => test(t.id)).length}</button>`).join('');
+  return defs.map(([k, label, test]) => { const n = tracks.filter(t => test(t.id)).length; return n || k === 'all' || cur === k ? `<button class="chip" data-act="${act}" data-f="${k}" data-fk="${act}-${k}" aria-pressed="${cur === k}">${esc(label)} ${n}</button>` : ''; }).join('');   // a chip that counts nothing leads nowhere, so it's left out
 }
 const heardWord = l => l === 2 ? 'Listened in full' : l === 1 ? 'Heard' : 'Unheard';
 const fold = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, '').replace(/&/g, ' and ');   // for search: case, accents and apostrophes don't matter
@@ -881,7 +880,7 @@ function drawStarred() {
   ];   // starred tracks are a quick filter on the Crates page
   const view = cur ? null : views.find(v => v.key === key) || views[0];   // e.g. after switching listener, "T likes" falls back to Both like
   if (view) key = S.setId = view.key;
-  setHTML($('#s-chips'), views.map(v => `<button class="chip" data-act="sfilter" data-s="${v.key}" data-fk="sc${v.key}" aria-pressed="${key === v.key}">${esc(v.name)} ${v.list.length}</button>`).join('') +
+  setHTML($('#s-chips'), views.filter(v => v.list.length || v.key === key || v.key === '@both').map(v => `<button class="chip" data-act="sfilter" data-s="${v.key}" data-fk="sc${v.key}" aria-pressed="${key === v.key}">${esc(v.name)} ${v.list.length}</button>`).join('') +
     sl.map(s => `<button class="chip" data-act="sfilter" data-s="${esc(s.id)}" data-fk="sc-${esc(s.id)}" aria-pressed="${cur?.id === s.id}">${esc(s.name)} ${setItems(s).length}</button>`).join('') +
     `<button class="chip" data-act="new-set" data-fk="sc+" aria-label="New final crate">+ New</button>`);
   const cname = tid => esc(S.data.crates[TI.get(tid).c]?.name || '');
@@ -1138,7 +1137,7 @@ function matchSets(tid) {
 }
 function mrowHTML(r) {
   const e = TI.get(r.id), t = e.t, on = t.id === P.id, id = esc(t.id);
-  return `<li class="t dj${on ? ' on' : ''}" data-t="${id}"><button class="row" data-act="pick" data-fk="m${id}"${on ? ' aria-current="true"' : ''}><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), esc(S.data.crates[e.c]?.name || '')].filter(Boolean).join(' · ')}</span><span class="sm mut">${r.why.filter(Boolean).map(esc).join(' · ')}</span></span><span class="mk">${marksHTML(t.id)}</span><span class="kb"><b>${esc(r.kb.k)}</b><span>${r.kb.b}</span></span></button><a class="hop" href="#song-${encodeURIComponent(t.id)}" aria-label="Matches for ${esc(t.t)}" data-fk="h${id}">›</a></li>`;
+  return `<li class="t dj${on ? ' on' : ''}" data-t="${id}"><button class="row" data-act="pick" data-fk="m${id}"${on ? ' aria-current="true"' : ''}><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[t.a, ...r.why].filter(Boolean).map(esc).join(' · ')}</span></span><span class="mk">${marksHTML(t.id)}</span><span class="kb"><b>${esc(r.kb.k)}</b><span>${r.kb.b}</span></span></button><a class="hop" href="#song-${encodeURIComponent(t.id)}" aria-label="Matches for ${esc(t.t)}" data-fk="h${id}">›</a></li>`;
 }
 const parseT = v => { const m = String(v).trim().match(/^(?:(\d+):)?(\d{1,2}(?:\.\d)?)$/); return m ? (+m[1] || 0) * 60 + +m[2] : null; };
 const fmtT = s => s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}${s % 1 >= 0.05 ? '.' + Math.floor(s % 1 * 10) : ''}`;
@@ -1171,13 +1170,10 @@ function drawSong() {
   $('#so-t').textContent = t.t;
   $('#so-sub').textContent = [t.a, S.data.crates[e.c]?.name, kb ? `${kb.k} · ${kb.b} BPM` : 'no key or BPM yet', hasStems(tid) ? 'stems ready' : 'no stems yet', t.d ? fmt(t.d) : ''].filter(Boolean).join(' · ');
   setHTML($('#so-acts'), `<button class="btn pri" data-act="so-play" data-fk="so-p">${here && !E.paused() ? IC.pause + ' Pause' : IC.play + ' Play'}</button>`);
-  setHTML($('#so-mark'), here ? `<h2 class="sec">Mark a sample</h2><div class="smrow"><span class="smclock" aria-live="off"><span class="sm">Now</span><b id="sm-now"></b></span>
-      <label class="smf"><span class="sm">Start</span><input id="sm-a" inputmode="decimal" autocomplete="off" value="${esc(SM.a)}" placeholder="0:00" data-fk="sm-a"></label><button class="btn" data-act="sm-set" data-w="a" data-fk="sm-sa">Start = now</button>
-      <label class="smf"><span class="sm">End</span><input id="sm-b" inputmode="decimal" autocomplete="off" value="${esc(SM.b)}" placeholder="0:00" data-fk="sm-b"></label><button class="btn" data-act="sm-set" data-w="b" data-fk="sm-sb">End = now</button></div>
-      <div class="chips" role="group" aria-label="Kind of sample">${SKINDS.map(([k, n]) => `<button class="chip" data-act="sm-kind" data-k="${k}" aria-pressed="${SM.kind === k}" data-fk="sk${k}">${n}</button>`).join('')}</div>
-      <form class="inl" id="sm-form"><input id="sm-l" maxlength="80" autocomplete="off" value="${esc(SM.l)}" placeholder="What it is, e.g. a cappella chorus" aria-label="Sample label" data-fk="sm-l"><button class="btn" type="button" data-act="sm-try" data-fk="sm-t">Preview</button><button class="btn pri" type="submit" data-fk="sm-s">Save</button></form>
-      <p class="sm mut">Press [ and ] on a keyboard to set start and end as it plays.</p>`
-    : `<p class="sm mut smk-off">Play this song to mark a sample in it.</p>`);
+  setHTML($('#so-mark'), here ? `<h2 class="sec">Mark a sample <b id="sm-now" class="smclock"></b></h2>
+      <div class="smrow"><button class="btn${SM.a ? ' set' : ''}" data-act="sm-set" data-w="a" data-fk="sm-sa" title="Set to now ( [ on a keyboard)">Start <b>${esc(SM.a || '–')}</b></button><button class="btn${SM.b ? ' set' : ''}" data-act="sm-set" data-w="b" data-fk="sm-sb" title="Set to now ( ] on a keyboard)">End <b>${esc(SM.b || '–')}</b></button>${SM.a ? `<button class="btn" data-act="sm-try" data-fk="sm-t">Preview</button>` : ''}</div>
+      <div class="chips smk-k" role="group" aria-label="Kind of sample">${SKINDS.map(([k, n]) => `<button class="chip" data-act="sm-kind" data-k="${k}" aria-pressed="${SM.kind === k}" data-fk="sk${k}">${n}</button>`).join('')}</div>
+      <form class="inl" id="sm-form"><input id="sm-l" maxlength="80" autocomplete="off" value="${esc(SM.l)}" placeholder="Label, e.g. a cappella chorus" aria-label="Sample label" data-fk="sm-l"><button class="btn pri" type="submit" data-fk="sm-s"${SM.a && SM.b ? '' : ' disabled'}>Save</button></form>` : '');
   const ss = smpList().filter(s => s.tid === tid);
   setHTML($('#so-smp'), ss.length ? `<li class="sec">Samples from this song</li>` + ss.map(s => smpRowHTML(s, false)).join('') : '');
   const only = ls.get('ca:monly') === '1';
@@ -1185,9 +1181,9 @@ function drawSong() {
   if (!kb) { setHTML($('#so-m'), `<div class="empty mut">No key or BPM for this song yet, so there’s nothing to match it with.</div>`); drawSongNow(); return; }
   const m = matchSets(tid), sec = (title, note, list, empty) => `<h2 class="sec">${title}</h2><p class="sm mut mnote">${note}</p><ul class="list" data-list>${list.length ? list.map(mrowHTML).join('') : `<li class="empty mut">${empty}</li>`}</ul>`;
   setHTML($('#so-m'),
-    sec('Play next', 'Smooth changes: a key that fits and a tempo within 6%.', m.next, 'Nothing mixes cleanly out of this one.') +
-    sec('Mashups', 'Close enough in key and tempo to lay one over the other. With stems, put one song’s vocal over the other’s instrumental.', m.mash, 'No close mashup partners.') +
-    sec('Dance edit', 'Dance-tempo beats (112–130 BPM) in a key that fits, with stems: put this song’s vocal over one of these, stretched to fit.', m.edit, 'No dance beats in a key that fits.'));
+    sec('Play next', 'Key fits, tempo within 6%.', m.next, 'Nothing mixes cleanly out of this one.') +
+    sec('Mashups', 'Close in key and tempo: one song’s vocal over the other’s beat.', m.mash, 'No close mashup partners.') +
+    sec('Dance edit', 'Beats at 112–130 BPM in a key that fits, for this vocal.', m.edit, 'No dance beats in a key that fits.'));
   drawSongNow();
 }
 function drawSamples() {
