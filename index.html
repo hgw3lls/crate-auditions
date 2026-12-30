@@ -234,7 +234,7 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 a.btn{text-decoration:none}
 .layed{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 16px 10px} .layed .lbl{width:72px;flex:none} .seg{display:flex} .seg .btn+.btn{border-left:0} .btn[aria-pressed=true]{background:var(--fg);color:var(--bg)}
 h2.lay{display:flex;justify-content:space-between;align-items:baseline}
-.tl{position:relative;height:58px;margin:8px 16px;border:3px solid var(--fg)} .tlb{position:absolute;height:26px;padding:0 4px;border:0;border-right:2px solid var(--bg);background:var(--fg);color:var(--bg);font:800 12px/26px var(--mono);text-align:left;overflow:hidden;cursor:pointer}
+.tlw{overflow-x:auto;margin:8px 16px;border:3px solid var(--fg)} .tl{position:relative;height:58px;min-width:100%} .tlg{position:absolute;inset:0;opacity:.3;pointer-events:none;background-image:linear-gradient(90deg,var(--fg) 1px,transparent 1px)} .tlb{touch-action:pan-y;box-shadow:inset 4px 0 0 var(--warn),inset -4px 0 0 var(--warn);position:absolute;height:26px;padding:0 4px;border:0;border-right:2px solid var(--bg);background:var(--fg);color:var(--bg);font:800 12px/26px var(--mono);text-align:left;overflow:hidden;cursor:pointer}
 .tlb.st{background:repeating-linear-gradient(45deg,var(--fg) 0 4px,transparent 4px 7px);color:var(--fg)} .tlb.st span{background:var(--bg);padding:0 2px} .tlb.nofile{background:transparent;color:var(--fg);outline:2px dashed var(--fg);outline-offset:-2px}
 #tl-head{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--warn);pointer-events:none} .lay-acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:0 16px 16px} #cue-res{margin:0 -16px} #cue-res:empty{display:none} .cued{padding:12px 0 14px;border-bottom:3px solid var(--fg)} .cued .inl,.cued .acts{padding:0 16px 10px} .cued .acts{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:0}
 .smp{display:flex;align-items:stretch} .smp>.row{flex:1;min-width:0;gap:10px} .smp.on{background:var(--fg);color:var(--bg)} .smp .pi{flex:none;display:grid;place-items:center;width:20px}
@@ -1223,7 +1223,7 @@ function smTry() { const a = parseT(SM.a), b = parseT(SM.b); if (a == null) retu
    cues/{id} = {name, at, by, items: {k: {pos, tid, a, b, note, by, at}}}; a and b are seconds and may be missing (the whole song).
    Each cue keeps its own times, so a later layered audition can start one cue while another plays without changing this. */
 const cueSheets = () => Object.entries(S.data.cues || {}).filter(([, c]) => c && c.name).map(([id, c]) => ({id, name: String(c.name), at: c.at || 0, items: c.items || {}})).sort((a, b) => a.at - b.at);
-const cueItems = sh => Object.entries(sh?.items || {}).filter(([, v]) => v && TI.has(v.tid)).map(([k, v]) => ({k, tid: v.tid, a: typeof v.a === 'number' ? v.a : null, b: typeof v.b === 'number' ? v.b : null, note: String(v.note || ''), pos: v.pos || 0, ov: +v.ov || 0, fx: v.fx === 'layer' ? 'layer' : 'fade', part: v.part === 'vox' || v.part === 'instr' ? v.part : '', sync: !!v.sync})).sort((x, y) => x.pos - y.pos || natcmp(x.k, y.k));
+const cueItems = sh => Object.entries(sh?.items || {}).filter(([, v]) => v && TI.has(v.tid)).map(([k, v]) => ({k, tid: v.tid, a: typeof v.a === 'number' ? v.a : null, b: typeof v.b === 'number' ? v.b : null, note: String(v.note || ''), pos: v.pos || 0, ov: +v.ov || 0, fx: v.fx === 'layer' ? 'layer' : 'fade', part: v.part === 'vox' || v.part === 'instr' ? v.part : '', sync: !!v.sync, key: !!v.key})).sort((x, y) => x.pos - y.pos || natcmp(x.k, y.k));
 const cueTime = d => d < 3600 ? fmt(Math.round(d)) : fmtLong(d);   // a short sheet reads 1:12, not 1 min
 let cuePending = null;   // what the cue sheet picker adds: {tid, a, b, note}
 function cueAdd(sid, item) {
@@ -1250,7 +1250,7 @@ function drawCues() {
 function cueRowHTML(sh, c, i, prev) {
   const e = TI.get(c.tid), t = e.t, kb = kbOf(c.tid), pk = prev && kbOf(prev.tid), run = P.cueRun?.sid === sh.id && P.cueRun?.k === c.k && P.id === c.tid, open = S.cueEd === c.k, k = esc(c.k);
   const mix = pk && kb && !keyJump(pk.k, kb.k) && !tempoJump(pk.b, kb.b);
-  const lay = [c.part === 'vox' ? 'vocal' : c.part === 'instr' ? 'beat' : '', i && c.ov ? `in ${fmtT(c.ov)} early, ${c.fx === 'layer' ? 'layered' : 'crossfade'}` : '', i && c.sync ? 'tempo matched' : ''].filter(Boolean).join(', ');
+  const lay = [c.part === 'vox' ? 'vocal' : c.part === 'instr' ? 'beat' : '', i && c.ov ? `in ${fmtT(c.ov)} early, ${c.fx === 'layer' ? 'layered' : 'crossfade'}` : '', i && c.sync ? 'tempo matched' : '', i && c.key ? 'key matched' : ''].filter(Boolean).join(', ');
   const span = c.a != null || c.b != null ? `${fmtT(c.a ?? 0)}–${c.b != null ? fmtT(c.b) : 'end'}` : 'whole song';
   const here = P.id === c.tid && P.mode;
   return `<li class="t dj cue${run ? ' on' : ''}" data-k="${k}"><button class="row" data-act="cue-play" data-i="${i}" data-fk="cp${k}"><span class="dn">${i + 1}</span><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), span, lay, c.note ? esc(c.note) : ''].filter(Boolean).join(' · ')}${mix ? ` <span class="tag jw" title="Key and tempo fit the cue before">↔ mixes</span>` : ''}</span></span>${kb ? `<span class="kb"><b>${esc(kb.k)}</b><span>${kb.b}</span></span>` : ''}</button><button class="hop" data-act="cue-ed" data-k="${k}" aria-expanded="${open}" aria-label="Edit cue ${i + 1}" data-fk="ce${k}">${open ? '×' : '⋯'}</button></li>` +
@@ -1261,11 +1261,13 @@ function cueRowHTML(sh, c, i, prev) {
 }
 function layerEdHTML(sh, c, i) {
   const k = esc(c.k), seg = (w, opts) => `<span class="seg">${opts.map(([v, n, off]) => `<button class="btn" data-act="cue-set" data-k="${k}" data-w="${w}" data-v="${v}" aria-pressed="${(c[w] || '') === v}" data-fk="cs${w}${v}${k}"${off ? ' disabled title="No stems for this song yet"' : ''}>${n}</button>`).join('')}</span>`;
-  const st = hasStems(c.tid) || StemFiles.has(c.tid);
-  return `<div class="layed"><span class="lbl sm">Plays</span>${seg('part', [['', 'Song'], ['vox', 'Vocal', !st], ['instr', 'Beat', !st]])}</div>${i ? `
+  const st = hasStems(c.tid) || StemFiles.has(c.tid), pl = layerPlan(sh)[i];
+  const g = gridOf(c.tid), gl = g ? `<div class="layed"><span class="lbl sm">Bars</span><span class="sm">${g.bpm.toFixed(2)} BPM · bar 1 at ${fmtT(down0(g))}</span><button class="btn" data-act="cue-bar" data-tid="${esc(c.tid)}" data-fk="cb${k}" title="Bars start one beat later in this song">Bar a beat later</button></div>`
+    : `<div class="layed"><span class="lbl sm">Bars</span><span class="sm mut">${GJOB.has(c.tid) ? 'Finding the beat…' : Files.has(c.tid) || StemFiles.has(c.tid) ? 'No beat found' : 'Load this song’s file to find its bars'}</span></div>`;
+  return gl + `<div class="layed"><span class="lbl sm">Plays</span>${seg('part', [['', 'Song'], ['vox', 'Vocal', !st], ['instr', 'Beat', !st]])}</div>${i ? `
     <div class="layed"><span class="lbl sm">Comes in</span><input class="smt" data-cue="${k}" data-w="ov" inputmode="decimal" autocomplete="off" value="${c.ov ? fmtT(c.ov) : ''}" placeholder="0:00" aria-label="How early it comes in, before the cue before ends" data-fk="cov${k}"><span class="sm">early, then</span></div>
     <div class="layed"><span class="lbl"></span>${seg('fx', [['fade', 'Crossfade'], ['layer', 'Layer on top']])}</div>
-    <div class="layed"><span class="lbl"></span><button class="btn" data-act="cue-set" data-k="${k}" data-w="sync" data-v="1" aria-pressed="${c.sync}" data-fk="csy${k}" title="Speed this cue to the tempo of the cue before, pitch kept">Match tempo</button></div>` : ''}`;
+    <div class="layed"><span class="lbl"></span><button class="btn" data-act="cue-set" data-k="${k}" data-w="sync" data-v="1" aria-pressed="${c.sync}" data-fk="csy${k}" title="Speed this cue to the tempo of the cue before, pitch kept">Match tempo</button><button class="btn" data-act="cue-set" data-k="${k}" data-w="key" data-v="1" aria-pressed="${c.key}" data-fk="cky${k}" title="Shift this cue's pitch to fit the key of the cue before, tempo kept"${kbOf(c.tid) ? '' : ' disabled'}>Match key</button>${pl?.st ? `<span class="sm">${stWord(pl.st)}, ${esc(kbOf(c.tid).k)} → ${esc(pl.key)}</span>` : c.key && pl ? '<span class="sm">already fits</span>' : ''}</div>` : ''}`;
 }
 function drawCue() {
   const sh = cueSheets().find(s => s.id === S.cueId);
@@ -1278,7 +1280,7 @@ function drawCue() {
   $('#cu-name').textContent = sh.name;
   $('#cu-sub').textContent = [plural(it.length, 'cue'), d ? cueTime(d) : ''].filter(Boolean).join(' · ');
   setHTML($('#cu-acts'), it.length ? `<button class="btn pri" data-act="${running ? 'toggle' : 'cue-play'}" data-i="0" data-fk="cu-p">${running ? IC.pause + ' Pause' : IC.play + ' Play from the top'}</button>` : '');
-  setHTML($('#cu-lay'), layerHTML(sh));
+  wantGrids(sh); setHTML($('#cu-lay'), layerHTML(sh));
   setHTML($('#cu-list'), it.length ? it.map((c, i) => cueRowHTML(sh, c, i, it[i - 1])).join('') : `<li class="empty mut">No cues yet. Search below, or press + in the player to add the song that’s playing. Samples can be added from their ＋.</li>`);
   const qi = $('#cue-q'); if (document.activeElement !== qi && qi.value !== (S.cueq || '')) qi.value = S.cueq || '';
   const w = fold(S.cueq || '').trim().length >= 2 ? findWords(S.cueq) : [];
@@ -1292,21 +1294,111 @@ function drawCue() {
    YouTube plays one video at a time and has no stems, so layering plays your MP3s and stems, loaded with Load music. */
 const LP = {ctx: null, on: false, t0: 0, from: 0, plan: [], els: [], timers: [], raf: 0, sid: null};
 function cueSrc(c) { const st = StemFiles.get(c.tid); return c.part && st?.[c.part] ? st[c.part] : c.part ? null : Files.get(c.tid) || null; }
-function layerPlan(sh) {   // when each cue starts on the timeline, how long it lasts, and at what rate
-  const it = cueItems(sh), out = []; let end = 0, refB = null;
+const keyUp = (k, st) => { const c = camelot(k); return c ? (((c.n - 1 + 7 * st) % 12 + 12) % 12 + 1) + c.l : k; };   // a semitone up is 7 steps round the Camelot wheel
+function keyShift(k, ref) {   // fewest semitones (-6..+6) that put k in ref's key, its relative, or one step away in the same mode
+  const c = camelot(k), r = camelot(ref); if (!c || !r) return 0; let best = null;
+  for (const d of c.l === r.l ? [0, -1, 1] : [0]) { let st = ((7 * (((r.n - 1 + d) % 12 + 12) % 12 + 1 - c.n)) % 12 + 12) % 12; if (st > 6) st -= 12; const cost = Math.abs(st) + (d ? 2 : 0); if (!best || cost < best.cost) best = {st, cost}; }
+  return best.st;
+}
+const stWord = st => (st > 0 ? '+' : '−') + Math.abs(st) + ' semitone' + (Math.abs(st) === 1 ? '' : 's');
+/* ---------- beat grids: each song's exact tempo, first beat and bar start, measured from its file on this device ----------
+   The way the mashup kit's fit_grid does it: the kick and bass (under 160 Hz), their onsets, then the tempo and phase that
+   put the most onset weight on the beat, near the BPM in the file name. Bars start on the beat of the four that hits hardest;
+   when that guess is a beat out, the cue editor moves it. Saved as crates/{id}.grid = {track: [bpm, first beat s, bar beat]}. */
+const gridOf = tid => { const e = TI.get(tid), g = e && S.data.crates[e.c]?.grid?.[tid]; if (!Array.isArray(g) || !(g[0] > 0)) return null;
+  const bpm = +g[0]; return {bpm, per: 60 / bpm, ph: +g[1] || 0, bar: ((g[2] | 0) % 4 + 4) % 4, rs: g.slice(3).map(x => (+x || 0) / 1000), raw: g}; };   // rs: how far the beat has drifted, every 4 s from 4 s
+const GDUR = new Map(), GJOB = new Map();   // track -> file length in seconds; track -> the measuring in progress
+const barSec = g => 240 / g.bpm;
+function gCorr(g, x) { const r = g.rs, n = r.length; if (!n) return 0; const j = (x - 4) / 4; if (j <= 0) return r[0]; if (j >= n - 1) return r[n - 1]; const i = Math.floor(j); return r[i] + (r[i + 1] - r[i]) * (j - i); }
+const tAt = (g, k) => { const base = g.ph + k * g.per; return base + gCorr(g, base); };   // beat k -> seconds of the file
+const beatOf = (g, t) => { let k = (t - g.ph) / g.per; for (let n = 0; n < 4; n++) k -= (tAt(g, k) - t) / g.per; return k; };
+const down0 = g => tAt(g, g.bar + 4 * Math.ceil((beatOf(g, 0) - g.bar) / 4 - 1e-6));   // the first downbeat in the file
+function snapBar(g, t, dir = 0) { if (!g) return t; const x = (beatOf(g, t) - g.bar) / 4; let n = dir < 0 ? Math.floor(x + 1e-6) : dir > 0 ? Math.ceil(x - 1e-6) : Math.round(x); if (tAt(g, g.bar + 4 * n) < 0) n++; return Math.round(tAt(g, g.bar + 4 * n) * 1000) / 1000; }
+function fitGrid(t, w, bpm0, dur) {
+  const modeIn = (per, ph, lo, hi) => { const h = new Float64Array(200); let c = 0; for (let i = 0; i < t.length; i++) if (t[i] >= lo && t[i] < hi) { h[Math.min(199, Math.floor((((t[i] - ph) % per + per) % per) / per * 200))] += w[i]; c++; }
+    if (c < 4) return null; let bi = 0, bv = -1; for (let j = 0; j < 200; j++) { let v = 0; for (let q = -3; q <= 3; q++) v += h[(j + q + 200) % 200]; if (v > bv) { bv = v; bi = j; } } return bi * per / 200 + per / 400; };
+  const offOf = (x, ph, per) => ((x - ph + per / 2) % per + per) % per - per / 2;
+  let best = null;
+  for (let bpm = bpm0 - 1; bpm <= bpm0 + 1 + 1e-9; bpm += 0.05) { const per = 60 / bpm, ph = modeIn(per, 0, -1, 1e9); let sc = 0; for (let i = 0; i < t.length; i++) if (Math.abs(offOf(t[i], ph, per)) < 0.02) sc += w[i]; if (!best || sc > best.sc) best = {sc, per, ph}; }
+  let {per, ph} = best, tol = 0.035;
+  for (let it = 0; it < 6; it++) {   // weighted least squares of onset time against beat number
+    let S1 = 0, Sk = 0, Skk = 0, St = 0, Skt = 0;
+    for (let i = 0; i < t.length; i++) { const k = Math.round((t[i] - ph) / per), o = t[i] - (ph + k * per); if (Math.abs(o) >= tol) continue; const q = w[i] * w[i]; S1 += q; Sk += q * k; Skk += q * k * k; St += q * t[i]; Skt += q * k * t[i]; }
+    const det = S1 * Skk - Sk * Sk; if (S1 && det) { per = (S1 * Skt - Sk * St) / det; ph = (St - per * Sk) / S1; } tol = Math.max(0.012, tol * 0.7);
+  }
+  ph = (ph % per + per) % per;
+  // drift, as the kit's fit_grid has it: in each 8 s (every 4 s), the median offset of the onsets within 30 ms of the steady grid
+  const rs = []; for (let c = 4; c < dur; c += 4) { const o = []; for (let i = 0; i < t.length; i++) if (t[i] >= c - 4 && t[i] < c + 4) { const x = offOf(t[i], ph, per); if (Math.abs(x) < 0.03) o.push(x); }
+    rs.push(o.length >= 5 ? o.sort((x, y) => x - y)[o.length >> 1] : null); }
+  const f = rs.findIndex(x => x != null); if (f < 0) rs.length = 0; else for (let j = 0; j < rs.length; j++) if (rs[j] == null) rs[j] = j < f ? rs[f] : rs[j - 1];
+  const sm = rs.map((x, j) => 0.25 * rs[Math.max(0, j - 1)] + 0.5 * x + 0.25 * rs[Math.min(rs.length - 1, j + 1)]);
+  const g = {bpm: 60 / per, per, ph, bar: 0, rs: sm}, bar = [0, 0, 0, 0];
+  for (let i = 0; i < t.length; i++) { const k = Math.round(beatOf(g, t[i])); if (Math.abs(tAt(g, k) - t[i]) < 0.03) bar[(k % 4 + 4) % 4] += w[i]; }
+  return [Math.round(60 / per * 1000) / 1000, Math.round(ph * 10000) / 10000, bar.indexOf(Math.max(...bar)), ...sm.map(x => Math.round(x * 1000))];
+}
+async function measureGrid(tid) {
+  const f = Files.get(tid) || StemFiles.get(tid)?.instr, kb = kbOf(tid), e = TI.get(tid); if (!f || !kb || !e) return null;   // a beat stem keeps the song's timing
+  const buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await f.arrayBuffer()), sr = buf.sampleRate, n = buf.length; GDUR.set(tid, buf.duration);   // at 44.1 kHz, as the kit reads it
+  const off = new OfflineAudioContext(1, n, sr), src = off.createBufferSource(); src.buffer = buf;
+  const f1 = off.createBiquadFilter(), f2 = off.createBiquadFilter(); f1.type = f2.type = 'lowpass'; f1.frequency.value = f2.frequency.value = 160; f1.Q.value = 0.541; f2.Q.value = 1.307;   // a 4th-order Butterworth, as two stages
+  src.connect(f1).connect(f2).connect(off.destination); src.start();
+  const lo = (await off.startRendering()).getChannelData(0), hop = 32, half = 256, m = Math.floor(n / hop), env = new Float32Array(m);
+  let acc = 0, a0 = 0, a1 = 0;   // the loudness over 512 samples around every 32nd sample
+  for (let j = 0; j < m; j++) { const c = j * hop, lo0 = Math.max(0, c - half), hi = Math.min(n, c + half); while (a1 < hi) { acc += lo[a1] * lo[a1]; a1++; } while (a0 < lo0) { acc -= lo[a0] * lo[a0]; a0++; } env[j] = Math.sqrt(Math.max(0, acc) / 512); }
+  const d = new Float32Array(m); for (let j = 1; j < m; j++) d[j] = Math.max(0, env[j] - env[j - 1]);
+  const thr = 0.25 * Float32Array.from(d).sort()[Math.floor(m * 0.99)], dist = Math.round(0.12 * sr / hop), cand = [];
+  for (let j = 1; j < m - 1; j++) if (d[j] >= thr && d[j] > d[j - 1] && d[j] >= d[j + 1]) cand.push(j);
+  cand.sort((x, y) => d[y] - d[x]); const taken = new Uint8Array(m), pk = [];
+  for (const j of cand) { if (taken[j]) continue; pk.push(j); for (let q = Math.max(0, j - dist + 1); q < Math.min(m, j + dist); q++) taken[q] = 1; }
+  pk.sort((x, y) => x - y); if (pk.length < 16) return null;
+  const g = fitGrid(Float64Array.from(pk, j => j * hop / sr), Float64Array.from(pk, j => d[j]), gridOf(tid)?.bpm || kb.b, buf.duration);
+  commit('crates/' + e.c, 'patch', {grid: {[tid]: g}}); return g;
+}
+let gridChain = Promise.resolve();
+function wantGrids(sh) {   // measure, one at a time, the songs in this sheet that have a file here and no grid yet
+  for (const c of cueItems(sh)) if (!gridOf(c.tid) && (Files.has(c.tid) || StemFiles.get(c.tid)?.instr) && kbOf(c.tid) && !GJOB.has(c.tid))
+    GJOB.set(c.tid, gridChain = gridChain.then(() => measureGrid(c.tid)).catch(() => null).then(g => { if (!g) toast(`Couldn’t find the beat in ${TI.get(c.tid)?.t.t || 'a song'}.`, 'warn'); render(); }));
+}
+const sheetSnap = sh => (S.data.cues[sh.id] || {}).snap !== false;
+function layerPlan(sh) {   // when each cue starts on the timeline, how long it lasts, at what rate and pitch
+  const it = cueItems(sh), out = [], snap = sheetSnap(sh); let end = 0, refB = null, refK = null;
   it.forEach((c, i) => {
-    const kb = kbOf(c.tid), d = TI.get(c.tid).t.d || 0, a = c.a ?? 0, b = c.b ?? (d || a + 30);
-    let rate = 1; if (c.sync && i && refB && kb) { const m = [1, 2, 0.5].reduce((x, y) => Math.abs(kb.b * y / refB - 1) < Math.abs(kb.b * x / refB - 1) ? y : x), r = refB / (kb.b * m); if (r >= 0.8 && r <= 1.25) rate = r; }
-    const len = Math.max(0.5, (b - a) / rate), prev = out[i - 1], ov = i && prev ? Math.max(0, Math.min(c.ov || 0, prev.len)) : 0;
-    const start = i ? prev.start + prev.len - ov : 0;
-    out.push({c, i, a, b, rate, len, start, ov, fade: !!(ov && c.fx !== 'layer'), src: cueSrc(c)});
-    end = Math.max(end, start + len); refB = kb ? kb.b * rate : refB;
+    const kb = kbOf(c.tid), g = gridOf(c.tid), bpm = g?.bpm || kb?.b, d = GDUR.get(c.tid) || TI.get(c.tid).t.d || 0, sg = snap ? g : null;
+    let a = c.a ?? (sg ? down0(g) : 0), b = c.b ?? (d || a + 30); if (sg) { a = snapBar(g, a); b = Math.max(a + barSec(g), snapBar(g, b)); if (d && b > d + 0.01) b = snapBar(g, d, -1) > a ? snapBar(g, d, -1) : d; }
+    let rate = 1, mul = 1, lock = !i; if (c.sync && i && refB && bpm) { const m = [1, 2, 0.5].reduce((x, y) => Math.abs(bpm * y / refB - 1) < Math.abs(bpm * x / refB - 1) ? y : x), r = refB / (bpm * m); if (r >= 0.8 && r <= 1.25) { rate = r; mul = m; lock = true; } }
+    const len = Math.max(0.5, (b - a) / rate), prev = out[i - 1];
+    let start = i ? prev.start + prev.len - Math.max(0, Math.min(c.ov || 0, prev.len)) : 0;
+    if (i && snap && prev.g) { const src = snapBar(prev.g, prev.a + (start - prev.start) * prev.rate); start = Math.min(prev.start + prev.len, Math.max(prev.start, prev.start + (src - prev.a) / prev.rate)); }   // land on a downbeat of the cue before
+    const ov = i ? Math.max(0, prev.start + prev.len - start) : 0, st = c.key && i && refK && kb ? keyShift(kb.k, refK) : 0;
+    out.push({c, i, a, b, rate, mul, lock: lock && !!g, len, start, ov, st, g, bpm, key: kb ? keyUp(kb.k, st) : '', fade: !!(ov && c.fx !== 'layer'), src: cueSrc(c)});
+    end = Math.max(end, start + len); refB = bpm ? bpm * rate : refB; refK = kb ? keyUp(kb.k, st) : refK;
   });
   out.total = end; return out;
 }
+/* A pitch shifter: two read heads sweep a short delay line at the new speed, each faded in and out so their joins don't click.
+   Good enough to hear whether two songs sit together; the tempo is set separately by the audio element. */
+const PS_SRC = `class PS extends AudioWorkletProcessor {
+  static get parameterDescriptors() { return [{name: 'ratio', defaultValue: 1, minValue: 0.5, maxValue: 2}]; }
+  constructor() { super(); this.N = 8192; this.W = 2048; this.b = [new Float32Array(this.N), new Float32Array(this.N)]; this.w = 0; this.ph = 0; }
+  rd(b, x) { const N = this.N; x = ((x % N) + N) % N; const i = x | 0, f = x - i; return b[i] * (1 - f) + b[(i + 1) % N] * f; }
+  process(ins, outs, prm) {
+    const inp = ins[0], out = outs[0], r = prm.ratio[0], W = this.W; if (!inp || !inp.length) return true;
+    for (let k = 0; k < out[0].length; k++) {
+      for (let c = 0; c < 2; c++) this.b[c][this.w] = (inp[c] || inp[0])[k];
+      this.ph += (1 - r) / W; this.ph -= Math.floor(this.ph);
+      const p2 = (this.ph + 0.5) % 1, g1 = Math.sin(Math.PI * this.ph), g2 = Math.sin(Math.PI * p2);
+      for (let c = 0; c < out.length; c++) { const b = this.b[c % 2]; out[c][k] = g1 * this.rd(b, this.w - this.ph * W) + g2 * this.rd(b, this.w - p2 * W); }
+      this.w = (this.w + 1) % this.N;
+    }
+    return true;
+  }
+}
+registerProcessor('pitch-shift', PS);`;
+let psLoad = null;
+const psReady = () => psLoad ||= LP.ctx.audioWorklet ? LP.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([PS_SRC], {type: 'text/javascript'}))).then(() => true, () => false) : Promise.resolve(false);
 function layerStop(quiet) {
   LP.timers.forEach(clearTimeout); LP.timers = []; cancelAnimationFrame(LP.raf);
-  for (const x of LP.els) { try { x.el.pause(); URL.revokeObjectURL(x.el.src); x.node.disconnect(); x.g.disconnect(); } catch {} }
+  for (const x of LP.els) { try { x.el.pause(); URL.revokeObjectURL(x.el.src); x.node.disconnect(); x.ps?.disconnect(); x.g.disconnect(); } catch {} }
   LP.els = []; const was = LP.on; LP.on = false; if (was && !quiet) render();
 }
 async function layerPlay(sh, from = 0) {
@@ -1314,13 +1406,17 @@ async function layerPlay(sh, from = 0) {
   const plan = layerPlan(sh), have = plan.filter(p => p.src);
   if (!have.length) return toast('Load your music folder first: layering plays the files on this device.', 'warn');
   LP.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await LP.ctx.resume();
+  const canShift = plan.some(p => p.st && p.src) ? await psReady() : true;
+  if (!canShift) toast('This browser can’t change pitch, so keys play as they are.', 'warn');
   LP.plan = plan; LP.sid = sh.id; LP.on = true; LP.from = from;
   const ready = [];
   for (const p of plan) {
     if (!p.src || p.start + p.len <= from) continue;
     const el = new Audio(); el.preload = 'auto'; el.src = URL.createObjectURL(p.src); el.preservesPitch = el.mozPreservesPitch = el.webkitPreservesPitch = true;
-    const node = LP.ctx.createMediaElementSource(el), g = LP.ctx.createGain(); node.connect(g).connect(LP.ctx.destination);
-    const x = {p, el, node, g}; LP.els.push(x);
+    const node = LP.ctx.createMediaElementSource(el), g = LP.ctx.createGain(); let ps = null;
+    if (p.st && canShift) { ps = new AudioWorkletNode(LP.ctx, 'pitch-shift', {outputChannelCount: [2]}); ps.parameters.get('ratio').value = 2 ** (p.st / 12); node.connect(ps).connect(g); } else node.connect(g);
+    g.connect(LP.ctx.destination);
+    const x = {p, el, node, ps, g}; LP.els.push(x);
     const into = Math.max(0, from - p.start) * p.rate;
     ready.push(new Promise(res => { el.addEventListener('loadedmetadata', () => { el.currentTime = p.a + into; el.playbackRate = p.rate; }, {once: true}); el.addEventListener('canplay', res, {once: true}); setTimeout(res, 4000); }));
   }
@@ -1336,16 +1432,119 @@ async function layerPlay(sh, from = 0) {
     LP.timers.push(setTimeout(() => { el.pause(); }, Math.max(0, endAt) * 1000 + 60));
   }
   LP.timers.push(setTimeout(() => { layerStop(); toast('End of the cue sheet.'); }, (plan.total - from) * 1000 + 300));
-  const tick = () => { if (!LP.on) return; const t = LP.ctx.currentTime - LP.t0, h = $('#tl-head'), c = $('#tl-time'); if (h) h.style.left = Math.min(100, t / LP.plan.total * 100) + '%'; if (c) c.textContent = `${fmt(t)} / ${cueTime(LP.plan.total)}`; LP.raf = requestAnimationFrame(tick); };
+  const tick = () => { if (!LP.on) return; const t = LP.ctx.currentTime - LP.t0, h = $('#tl-head'), c = $('#tl-time'); if (h) h.style.left = Math.min(LP.plan.total, t) * (LP.px || 8) + 'px'; if (c) c.textContent = `${fmt(t)} / ${cueTime(LP.plan.total)}`; LP.raf = requestAnimationFrame(tick); };
   tick(); render();
 }
 function layerHTML(sh) {
   const plan = layerPlan(sh); if (plan.length < 2) return '';
-  const T = plan.total || 1, missing = plan.filter(p => !p.src).length, on = LP.on && LP.sid === sh.id;
-  const bars = plan.map(p => `<button class="tlb${p.src ? '' : ' nofile'}${p.c.part ? ' st' : ''}" style="left:${p.start / T * 100}%;width:${Math.max(1.5, p.len / T * 100)}%;top:${(p.i % 2) * 30}px" data-act="tl-from" data-t="${p.start}" title="${esc(TI.get(p.c.tid).t.t)}${p.c.part ? ' (' + (p.c.part === 'vox' ? 'vocal' : 'beat') + ')' : ''}${p.rate !== 1 ? ` · ${Math.round((p.rate - 1) * 100)}% tempo` : ''}"><span>${p.i + 1}</span></button>`).join('');
+  const T = plan.total || 1, missing = plan.filter(p => !p.src).length, on = LP.on && LP.sid === sh.id, snap = sheetSnap(sh), X = LP.px = Math.min(40, Math.max(6, 320 / T));
+  const g0 = plan[0].g, L = g0 ? barSec(g0) / plan[0].rate * X : 0;   // the bar lines follow the first cue, which sets the tempo
+  const bars = plan.map(p => `<button class="tlb${p.src ? '' : ' nofile'}${p.c.part ? ' st' : ''}" data-i="${p.i}" style="left:${(p.start * X).toFixed(1)}px;width:${Math.max(8, p.len * X).toFixed(1)}px;top:${(p.i % 2) * 30}px" data-act="tl-from" data-t="${p.start}" title="${esc(TI.get(p.c.tid).t.t)}${p.c.part ? ' (' + (p.c.part === 'vox' ? 'vocal' : 'beat') + ')' : ''}${p.rate !== 1 ? ` · ${Math.round((p.rate - 1) * 100)}% tempo` : ''}${p.st ? ` · ${stWord(p.st)}, now ${p.key}` : ''}. Drag to move, drag an edge to trim"><span>${p.i + 1}</span></button>`).join('');
   return `<h2 class="sec lay">Layered <span class="sm" id="tl-time">${on ? '' : cueTime(T)}</span></h2>
-    <div class="tl" aria-label="Timeline: each cue as a bar, overlaps stacked">${bars}${on ? '<i id="tl-head"></i>' : ''}</div>
-    <div class="acts lay-acts"><button class="btn pri" data-act="${on ? 'tl-stop' : 'tl-play'}" data-fk="tl-p">${on ? '■ Stop' : IC.play + ' Play layered'}</button>${missing ? `<span class="sm mut">${missing === plan.length ? 'Load your music folder to layer: it plays the files on this device.' : plural(missing, 'cue') + ' have no file here and stay silent.'}</span>` : '<span class="sm mut">Tap a bar to start there.</span>'}</div>`;
+    <div class="tlw"><div class="tl" style="width:${Math.ceil(T * X) + 2}px" aria-label="Timeline: each cue as a bar, overlaps stacked. Drag a bar to move it, drag an edge to trim it.">${L >= 4 ? `<i class="tlg" style="background-size:${L.toFixed(2)}px 100%"></i>` : ''}${bars}${on ? '<i id="tl-head"></i>' : ''}</div></div>
+    <div class="acts lay-acts"><button class="btn pri" data-act="${on ? 'tl-stop' : 'tl-play'}" data-fk="tl-p">${on ? '■ Stop' : IC.play + ' Play layered'}</button><button class="btn" data-act="cue-snap" aria-pressed="${snap}" data-fk="tl-s" title="In and out points and entries stick to downbeats">Snap to bars</button><button class="btn" data-act="cue-als" data-fk="tl-x">Ableton set</button>
+    <span class="sm mut">${missing ? (missing === plan.length ? 'Load your music folder to layer: it plays the files on this device.' : plural(missing, 'cue') + ' have no file here and stay silent.') : 'Drag a bar to move it, an edge to trim. Tap to play from there.'}</span></div>`;
+}
+let TLD = null;   // a bar being dragged on the timeline
+document.addEventListener('pointerdown', e => { const b = e.target.closest('.tlb'); if (!b || e.button) return;
+  const r = b.getBoundingClientRect(), x = e.clientX - r.left, i = +b.dataset.i, edge = x < 12 ? 'a' : r.width - x < 12 ? 'b' : i ? 'move' : null;
+  TLD = {b, i, edge, x0: e.clientX, left: b.offsetLeft, width: b.offsetWidth, moved: false}; if (edge) try { b.setPointerCapture(e.pointerId); } catch {} });
+document.addEventListener('pointermove', e => { const d = TLD; if (!d || !d.edge) return; const dx = e.clientX - d.x0; if (Math.abs(dx) > 4) d.moved = true; if (!d.moved) return;
+  if (d.edge === 'move') d.b.style.left = d.left + dx + 'px'; else if (d.edge === 'a') { d.b.style.left = d.left + dx + 'px'; d.b.style.width = Math.max(8, d.width - dx) + 'px'; } else d.b.style.width = Math.max(8, d.width + dx) + 'px'; });
+document.addEventListener('pointerup', e => { const d = TLD; TLD = null; if (!d || !d.moved || !d.edge) return; d.b.dataset.drag = '1';
+  const sh = cueSheets().find(x => x.id === S.cueId); if (!sh) return; const plan = layerPlan(sh), q = plan[d.i], pv = plan[d.i - 1], dt = (e.clientX - d.x0) / (LP.px || 8), snap = sheetSnap(sh), r3 = v => Math.round(v * 1000) / 1000, pe = pv ? pv.start + pv.len : 0, put = v => commit('cues/' + sh.id, 'patch', {items: {[q.c.k]: v}});
+  if (d.edge === 'move') put({ov: r3(Math.max(0, Math.min(pv.len, pe - (q.start + dt))))});
+  else if (d.edge === 'a') { let na = Math.max(0, Math.min(q.b - 0.5, q.a + dt * q.rate)); if (snap && q.g) { na = snapBar(q.g, na); if (na > q.b - barSec(q.g)) na = Math.max(0, snapBar(q.g, q.b - barSec(q.g), -1)); } const v = {a: r3(na)}; if (d.i) v.ov = r3(Math.max(0, pe - (q.start + (na - q.a) / q.rate))); put(v); }
+  else { let nb = Math.max(q.a + 0.5, q.b + dt * q.rate); if (snap && q.g) nb = Math.max(q.a + barSec(q.g), snapBar(q.g, nb)); put({b: r3(nb)}); } });
+document.addEventListener('pointercancel', () => { if (TLD) { TLD = null; render(); } });
+document.addEventListener('click', e => { const b = e.target.closest?.('.tlb'); if (b?.dataset.drag) { delete b.dataset.drag; e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // a drag isn't a tap
+
+/* ---------- Ableton Live set: the cue sheet as an arrangement, the way the mashup kit's liveset.py writes one ----------
+   Built on the kit's live12-skeleton.als (an empty set Live 12.2.7 saved, so Live can save over the result). Each cue is a
+   warped clip on the original file: Live stretches it to the set's tempo and transposes it, so every edge can still be dragged.
+   Crossfades become Live's clip fades; every cue gets a locator. Files are found at <your folder>/<path in the loaded folder>. */
+const ALS_SKEL = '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';
+const FileRel = new WeakMap();   // File -> its path inside the folder it was loaded from
+async function gz(bytes, out) { const st = new Blob([bytes]).stream().pipeThrough(out ? new CompressionStream('gzip') : new DecompressionStream('gzip')); return new Uint8Array(await new Response(st).arrayBuffer()); }
+async function alsExport(sh) {
+  const plan = layerPlan(sh); if (!plan.length) return;
+  const srcOf = p => { const st = StemFiles.get(p.c.tid); return p.c.part ? st?.[p.c.part] : Files.get(p.c.tid); };
+  const needRoot = plan.some(p => srcOf(p) && FileRel.get(srcOf(p))?.includes('/'));
+  let root = ls.get('ca:alsroot') || '';
+  if (needRoot) { const top = FileRel.get(plan.map(srcOf).find(f => f && FileRel.get(f)?.includes('/'))).split('/')[0];
+    const v = await askText(`Where is the “${top}” folder on this computer? The folder that holds it, like /Users/you/Desktop/WEDDING-MUSIC`, root, 'Make the set', true); if (v === null) return; root = v.trim().replace(/\/+$/, ''); ls.set('ca:alsroot', root); }
+  const doc = new DOMParser().parseFromString(new TextDecoder().decode(await gz(Uint8Array.from(atob(ALS_SKEL), c => c.charCodeAt(0)))), 'application/xml');
+  const kid = (e, tag) => e && [...e.children].find(c => c.tagName === tag), at = (e, path) => path.split('/').reduce(kid, e);
+  const val = x => typeof x === 'boolean' ? String(x) : typeof x === 'number' && !Number.isInteger(x) ? String(+x.toFixed(9)) : String(x);
+  const v = (parent, tag, x) => { const e = doc.createElement(tag); e.setAttribute('Value', val(x)); parent.append(e); return e; };
+  const el = (parent, tag, attrs = {}) => { const e = doc.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.append(e); return e; };
+  const set = (e, path, x) => { const n = at(e, path); if (!n) throw new Error('the template has no ' + path); n.setAttribute('Value', val(x)); };
+  const root0 = doc.documentElement, LSet = kid(root0, 'LiveSet'), tracks = kid(LSet, 'Tracks'), newSchema = +root0.getAttribute('MinorVersion').split('_')[1] >= 12203;
+  const EV = 'DeviceChain/MainSequencer/Sample/ArrangerAutomation/Events';
+  const proto = kid(tracks, 'AudioTrack').cloneNode(true);
+  for (const t of [...tracks.children]) if (['AudioTrack', 'MidiTrack', 'GroupTrack'].includes(t.tagName)) t.remove();
+  let nid = Math.max(+at(LSet, 'NextPointeeId').getAttribute('Value'), ...[...doc.querySelectorAll('[Id]')].map(e => +e.getAttribute('Id') || 0)) + 100, tid0 = Math.max(0, ...[...tracks.children].map(t => +t.getAttribute('Id') || 0)) + 100;
+  const blank = name => {   // liveset._blank: a copy of an audio track with nothing on it, at 0 dB, straight to Main
+    const t = proto.cloneNode(true); t.setAttribute('Id', String(++tid0));
+    for (const path of [EV, 'DeviceChain/DeviceChain/Devices', 'AutomationEnvelopes/Envelopes']) { const e = at(t, path); while (e.firstChild) e.firstChild.remove(); }
+    for (const sq of ['MainSequencer', 'FreezeSequencer']) for (const slot of t.querySelectorAll(`${sq} > ClipSlotList > ClipSlot > ClipSlot`)) while (slot.firstChild) slot.firstChild.remove();
+    for (const [path, x] of [['DeviceChain/Mixer/Volume/Manual', '1'], ['DeviceChain/Mixer/Pan/Manual', '0'], ['DeviceChain/Mixer/Speaker/Manual', 'true'], ['TrackGroupId', '-1'], ['DeviceChain/MainSequencer/MonitoringEnum', '2'], ['SavedPlayingSlot', '-1']]) set(t, path, x);
+    for (const sd of t.querySelectorAll('Mixer > Sends > TrackSendHolder > Send > Manual')) sd.setAttribute('Value', '0.0003162277571');
+    const ro = at(t, 'DeviceChain/AudioOutputRouting'); set(ro, 'Target', 'AudioOut/Main'); set(ro, 'UpperDisplayString', 'Master'); set(ro, 'LowerDisplayString', '');
+    for (const e of t.querySelectorAll('[Id]')) if (e.tagName.endsWith('Target') || e.tagName === 'Pointee') e.setAttribute('Id', String(++nid));
+    set(t, 'Name/EffectiveName', name); set(t, 'Name/UserName', name); set(t, 'Color', name.startsWith('Vocal') ? 14 : name.startsWith('Beat') ? 5 : 16); return t;
+  };
+  const P = plan[0].bpm ? plan[0].bpm * plan[0].rate : 120;
+  // clip beats for a second of the file: a locked cue follows its grid beat for beat (drift and all), the rest play straight
+  for (const p of plan) { const dur = GDUR.get(p.c.tid) || TI.get(p.c.tid).t.d || p.b + 8; p.dur = dur;
+    if (p.lock) { const k0 = Math.floor(beatOf(p.g, 0)); p.cb = sec => { const x = (beatOf(p.g, sec) - k0) * p.mul; return Math.abs(x - Math.round(x)) < 0.01 ? Math.round(x) : x; };   /* a downbeat is a whole beat */ const mk = [[0, p.cb(0)]];
+      for (let n = Math.ceil((beatOf(p.g, 0) - p.g.bar) / 4); ; n++) { const t = tAt(p.g, p.g.bar + 4 * n); if (t >= dur) break; if (t > mk[mk.length - 1][0] + 0.05) mk.push([t, (p.g.bar + 4 * n - k0) * p.mul]); }
+      mk.push([dur, p.cb(dur)]); p.marks = mk; }
+    else { const k = P / 60 / p.rate; p.cb = sec => sec * k; p.marks = [[0, 0], [dur, dur * k]]; } }
+  plan.forEach((p, i) => { const q = plan[i - 1]; p.sb = i ? q.sb + q.cb(q.a + (p.start - q.start) * q.rate) - q.cb(q.a) : 0; p.eb = p.sb + p.cb(p.b) - p.cb(p.a); });
+  const lanes = new Map(), laneEnd = {};
+  let cid = 0;
+  for (const p of plan) {
+    const kind = p.c.part === 'vox' ? 'Vocals' : p.c.part === 'instr' ? 'Beats' : 'Songs', ends = laneEnd[kind] ||= [];
+    let li = ends.findIndex(e => e <= p.sb + 1e-6); if (li < 0) { ends.push(0); li = ends.length - 1; } ends[li] = p.eb;   // clips on one Live track can't overlap
+    const lane = li ? `${kind} ${li + 1}` : kind; if (!lanes.has(lane)) lanes.set(lane, blank(lane));
+    const t = TI.get(p.c.tid).t, f = srcOf(p), rel = f && FileRel.get(f), fname = f ? f.name : p.c.part ? `${p.c.part} - ${String(t.f || t.t).replace(/\.[^.]+$/, '')}.wav` : t.f || t.t;
+    const path = rel && rel.includes('/') && root ? root + '/' + rel : (root ? root + '/' : '') + fname;
+    const dur = p.dur, ca = p.cb(p.a), cbb = p.cb(p.b), s0 = p.sb, s1 = p.eb, pv = plan[p.i - 1], nx = plan[p.i + 1], fin = p.fade && pv ? Math.max(0, pv.eb - p.sb) : 0, fout = nx?.fade ? Math.max(0, p.eb - nx.sb) : 0;
+    const name = `${p.i + 1} ${t.t}${p.c.part ? (p.c.part === 'vox' ? ' (vocal)' : ' (beat)') : ''}`;
+    // liveset._clip, warped: the warp markers say which clip beat each second of the file is
+    const c = el(at(lanes.get(lane), EV), 'AudioClip', {Id: String(++cid), Time: val(s0)});
+    v(c, 'LomId', 0); v(c, 'LomIdView', 0); v(c, 'CurrentStart', s0); v(c, 'CurrentEnd', s1);
+    const lp = el(c, 'Loop'); for (const [tg, x] of [['LoopStart', ca], ['LoopEnd', cbb], ['StartRelative', 0], ['LoopOn', false], ['OutMarker', cbb], ['HiddenLoopStart', ca], ['HiddenLoopEnd', cbb]]) v(lp, tg, x);
+    v(c, 'Name', name); v(c, 'Annotation', p.c.note || ''); v(c, 'Color', p.c.part === 'vox' ? 14 : p.c.part === 'instr' ? 5 : 16); v(c, 'LaunchMode', 0); v(c, 'LaunchQuantisation', 0);
+    const rts = el(el(el(c, 'TimeSignature'), 'TimeSignatures'), 'RemoteableTimeSignature', {Id: '0'}); v(rts, 'Numerator', 4); v(rts, 'Denominator', 4); v(rts, 'Time', 0);
+    el(el(c, 'Envelopes'), 'Envelopes'); const sp = el(c, 'ScrollerTimePreserver'); v(sp, 'LeftTime', ca); v(sp, 'RightTime', cbb);
+    const tsel = el(c, 'TimeSelection'); v(tsel, 'AnchorTime', 0); v(tsel, 'OtherTime', 0); v(c, 'Legato', false); v(c, 'Ram', false); v(el(c, 'GrooveSettings'), 'GrooveId', -1); v(c, 'Disabled', false); v(c, 'VelocityAmount', 0);
+    const fa = el(c, 'FollowAction'); for (const [tg, x] of [['FollowTime', 4], ['IsLinked', true], ['LoopIterations', 1], ['FollowActionA', 4], ['FollowActionB', 0], ['FollowChanceA', 100], ['FollowChanceB', 0], ['JumpIndexA', 1], ['JumpIndexB', 1], ['FollowActionEnabled', false]]) v(fa, tg, x);
+    const gr = el(c, 'Grid'); for (const [tg, x] of [['FixedNumerator', 1], ['FixedDenominator', 16], ['GridIntervalPixel', 20], ['Ntoles', 2], ['SnapToGrid', true], ['Fixed', false]]) v(gr, tg, x);
+    v(c, 'FreezeStart', 0); v(c, 'FreezeEnd', 0); v(c, 'IsWarped', true); v(c, 'TakeId', 0); v(c, 'IsInKey', false); const si = el(c, 'ScaleInformation'); v(si, 'Root', 0); v(si, 'Name', 0);
+    const sr = el(c, 'SampleRef'), fr = el(sr, 'FileRef'); v(fr, 'RelativePathType', 0); v(fr, 'RelativePath', ''); v(fr, 'Path', path); v(fr, 'Type', 1); v(fr, 'LivePackName', ''); v(fr, 'LivePackId', ''); v(fr, 'OriginalFileSize', f ? f.size : 0); v(fr, 'OriginalCrc', 0);
+    v(sr, 'LastModDate', f ? Math.floor(f.lastModified / 1000) : 0); el(sr, 'SourceContext'); v(sr, 'SampleUsageHint', 0); v(sr, 'DefaultDuration', Math.round(dur * 44100)); v(sr, 'DefaultSampleRate', 44100); v(sr, 'SamplesToAutoWarp', 0);
+    const on = el(c, 'Onsets'); el(on, 'UserOnsets'); v(on, 'HasUserOnsets', false);
+    for (const [tg, x] of [['WarpMode', 6], ['GranularityTones', 30], ['GranularityTexture', 65], ['FluctuationTexture', 25], ['TransientResolution', 6], ['TransientLoopMode', 2], ['TransientEnvelope', 100], ['ComplexProFormants', 100], ['ComplexProEnvelope', 128], ['Sync', true], ['HiQ', true], ['Fade', true]]) v(c, tg, x);
+    const fd = el(c, 'Fades'); for (const [tg, x] of [['FadeInLength', fin], ['FadeOutLength', fout], ['ClipFadesAreInitialized', true], ['CrossfadeInState', 0], ['FadeInCurveSkew', 0], ['FadeInCurveSlope', 0], ['FadeOutCurveSkew', 0], ['FadeOutCurveSlope', 0], ['IsDefaultFadeIn', !fin], ['IsDefaultFadeOut', !fout]]) v(fd, tg, x);
+    v(c, 'PitchCoarse', p.st || 0); v(c, 'PitchFine', 0); v(c, 'SampleVolume', 1);
+    const wm = el(c, 'WarpMarkers'); p.marks.forEach(([sec, bt], n) => el(wm, 'WarpMarker', {Id: String(n), SecTime: val(sec), BeatTime: val(bt)}));
+    el(c, 'SavedWarpMarkersForStretched'); v(c, 'MarkersGenerated', false); v(c, 'IsSongTempoLeader', false); if (!newSchema) { v(c, 'AutoWarpPending', false); v(c, 'WasMuted', false); }
+  }
+  const returns = [...tracks.children].filter(t => t.tagName === 'ReturnTrack'); returns.forEach(t => t.remove());
+  for (const t of [...lanes.values(), ...returns]) tracks.append(t);
+  const main = kid(LSet, 'MainTrack'); set(main, 'DeviceChain/Mixer/Tempo/Manual', P);
+  const tgt = at(main, 'DeviceChain/Mixer/Tempo/AutomationTarget').getAttribute('Id');
+  for (const env of at(main, 'AutomationEnvelopes/Envelopes').children) if (at(env, 'EnvelopeTarget/PointeeId')?.getAttribute('Value') === tgt) for (const ev of at(env, 'Automation/Events').children) ev.setAttribute('Value', val(P));   // the template's own tempo envelope wins over Manual
+  const locs = at(LSet, 'Locators/Locators'); while (locs.firstChild) locs.firstChild.remove();
+  plan.forEach((p, n) => { const lc = el(locs, 'Locator', {Id: String(n)}); v(lc, 'LomId', 0); v(lc, 'Time', p.sb); v(lc, 'Name', `${p.i + 1} ${TI.get(p.c.tid).t.t}`.slice(0, 44)); v(lc, 'Annotation', p.c.note || ''); v(lc, 'IsSongStart', false); });
+  set(LSet, 'NextPointeeId', nid + 1); set(LSet, 'SelectedDocumentViewInMainWindow', '0');   // opens on the Arrangement
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(root0), bytes = await gz(new TextEncoder().encode(xml), true);
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], {type: 'application/octet-stream'}));
+  a.href = url; a.download = sh.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.als'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  LP.lastAls = xml.length;
+  toast(`Ableton set ready: ${plural(plan.length, 'clip')} at ${P.toFixed(2)} BPM.` + (plan.some(p => !srcOf(p)) ? ' Live will ask where the songs not loaded here are.' : ''));
 }
 
 /* ---------- manage: switch crates and tracks on or off for everyone. The password keeps the page out of the way; it is not security, since the page's code is public ---------- */
@@ -1639,6 +1838,7 @@ function ingest(entries, looseName) {
   const groups = new Map(), stems = [];
   for (const {file, rel} of entries) {
     if (file.name.startsWith('.') || !AUDIO_RE.test(file.name)) continue;
+    FileRel.set(file, rel.normalize('NFC'));
     const sm = file.name.normalize('NFC').match(STEM_RE); if (sm) { stems.push({kind: sm[1].toLowerCase(), base: sm[2], file}); continue; }   // a stem belongs to its song, it isn't a track
     const parts = rel.split('/').filter(Boolean); parts.pop();
     const crate = crateName(parts.length >= 2 ? parts.slice(1).join(' / ') : parts.length === 1 ? parts[0] : (looseName || 'Loose tracks'));
@@ -1963,13 +2163,16 @@ const ACT = {
   'cue-play': el => { const sh = cueSheets().find(s => s.id === S.cueId); if (!sh) return; const i = +el.dataset.i || 0, c = cueItems(sh)[i];
     if (P.cueRun?.sid === sh.id && P.cueRun.k === c?.k && P.id === c.tid && P.mode) return toggle(); playCue(sh.id, i); },
   'cue-set': el => { const w = el.dataset.w, sh = cueSheets().find(s => s.id === S.cueId), c = sh && cueItems(sh).find(x => x.k === el.dataset.k); if (!c) return;
-    const v = w === 'sync' ? !c.sync : el.dataset.v; commit('cues/' + sh.id, 'patch', {items: {[c.k]: {[w]: v}}}); },
+    const v = w === 'sync' || w === 'key' ? !c[w] : el.dataset.v; commit('cues/' + sh.id, 'patch', {items: {[c.k]: {[w]: v}}}); },
   'tl-play': () => { const sh = cueSheets().find(s => s.id === S.cueId); if (sh) layerPlay(sh, 0); },
   'tl-stop': () => layerStop(),
   'tl-from': el => { const sh = cueSheets().find(s => s.id === S.cueId); if (sh) layerPlay(sh, +el.dataset.t || 0); },
   'cue-ed': el => { S.cueEd = S.cueEd === el.dataset.k ? null : el.dataset.k; render(); },
   'cue-now': el => { const sh = cueSheets().find(s => s.id === S.cueId), c = sh && cueItems(sh).find(x => x.k === el.dataset.k); if (!c || P.id !== c.tid || !P.mode) return;
-    commit('cues/' + sh.id, 'patch', {items: {[c.k]: {[el.dataset.w]: Math.round(E.time() * 10) / 10}}}); },
+    const g = sheetSnap(sh) && gridOf(c.tid), t = g ? snapBar(g, E.time()) : Math.round(E.time() * 10) / 10; commit('cues/' + sh.id, 'patch', {items: {[c.k]: {[el.dataset.w]: t}}}); },
+  'cue-bar': el => { const e = TI.get(el.dataset.tid), g = gridOf(el.dataset.tid); if (!e || !g) return; commit('crates/' + e.c, 'patch', {grid: {[el.dataset.tid]: [g.raw[0], g.raw[1], (g.bar + 1) % 4, ...g.raw.slice(3)]}}); },
+  'cue-snap': () => { const sh = cueSheets().find(s => s.id === S.cueId); if (sh) commit('cues/' + sh.id, 'patch', {snap: !sheetSnap(sh)}); },
+  'cue-als': () => { const sh = cueSheets().find(s => s.id === S.cueId); if (sh) alsExport(sh).catch(err => toast('The Ableton set couldn’t be made: ' + err.message, 'warn')); },
   'cue-mv': el => { const sh = cueSheets().find(s => s.id === S.cueId); if (!sh) return; const it = cueItems(sh), i = it.findIndex(x => x.k === el.dataset.k), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= it.length) return;
     const items = {}; it.forEach((c, n) => { const to = n === i ? j : n === j ? i : n; if (c.pos !== to + 1) items[c.k] = {pos: to + 1}; }); commit('cues/' + sh.id, 'patch', {items}); },
   'cue-rm': el => { const sh = cueSheets().find(s => s.id === S.cueId); if (!sh) return; commit('cues/' + sh.id, 'patch', {items: {[el.dataset.k]: null}}); S.cueEd = null; toast('Cue removed.'); },
@@ -2004,7 +2207,8 @@ document.addEventListener('change', e => { const k = e.target.dataset?.cue; if (
   if (w === 'note') return commit('cues/' + S.cueId, 'patch', {items: {[k]: {note: v}}});
   if (w === 'ov') { const t = v ? parseT(v) : 0; if (t == null) { e.target.setAttribute('aria-invalid', 'true'); return toast('Type how early it comes in, like 8 or 0:16', 'warn'); } e.target.removeAttribute('aria-invalid'); e.target.value = t ? fmtT(t) : ''; return commit('cues/' + S.cueId, 'patch', {items: {[k]: {ov: t}}}); }
   const t = v ? parseT(v) : null; if (v && t == null) { e.target.setAttribute('aria-invalid', 'true'); return toast('Type a time like 1:25 or 85.2', 'warn'); }
-  e.target.removeAttribute('aria-invalid'); e.target.value = t == null ? '' : fmtT(t); commit('cues/' + S.cueId, 'patch', {items: {[k]: {[w]: t}}}); });
+  const sh = cueSheets().find(x => x.id === S.cueId), c = sh && cueItems(sh).find(x => x.k === k), g = t != null && sh && sheetSnap(sh) && c && gridOf(c.tid), ts = g ? snapBar(g, t) : t;   // sticks to the nearest downbeat
+  e.target.removeAttribute('aria-invalid'); e.target.value = ts == null ? '' : fmtT(ts); commit('cues/' + S.cueId, 'patch', {items: {[k]: {[w]: ts}}}); });
 document.addEventListener('change', e => { if (e.target.id !== 'sm-a' && e.target.id !== 'sm-b') return;   // a typed time is tidied once you leave the field
   const v = e.target.value.trim(), t = parseT(v), w = e.target.id.slice(3);
   if (!v) { SM[w] = ''; } else if (t == null) { e.target.setAttribute('aria-invalid', 'true'); return toast('Type a time like 1:25 or 85.2', 'warn'); } else SM[w] = fmtT(t);
@@ -2027,7 +2231,8 @@ document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id
   if (e.target.id === 'sa-q') { S.sq = e.target.value; render(); return; }
   if (e.target.id === 'cue-q') { S.cueq = e.target.value; render(); return; }
   if (e.target.id === 'sm-a' || e.target.id === 'sm-b' || e.target.id === 'sm-l') { SM[e.target.id.slice(3)] = e.target.value; smButtons(); return; }
-  if (e.target.id === 'ne-body') render();   // the link buttons follow the typing if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); }
+  if (e.target.id === 'ne-body') render();   // the link buttons follow the typing
+  if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); }
   const id = e.target.id; if (NSAVE[id]) { if (!needMe()) return; clearTimeout(NT[id]); NT[id] = setTimeout(() => saveNow(id), 900); } });
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); if (NSAVE[e.target.id]) saveNow(e.target.id); });
 $('#d-note').addEventListener('close', () => { saveNow('nt-in'); noteTid = null; });
