@@ -1122,9 +1122,10 @@ function tempoOff(a, b) {   // how far b's tempo is from a's, allowing half and 
 const likeBoost = tid => { const n = WHO.filter(([id]) => { const m = mk(id, tid); return m.v === 1 || m.s; }).length; return n * 3 + (isFav(tid) ? 3 : 0); };
 function matchSets(tid) {
   const me = kbOf(tid), out = {next: [], mash: [], edit: []}; if (!me) return out;
-  const only = ls.get('ca:monly') === '1', mine = hasStems(tid);
+  const only = ls.get('ca:monly') === '1', mine = hasStems(tid), sk = id => { const t = TI.get(id).t; return nk(t.a) + '|' + nk(t.t).replace(/(remaster|remix|live|version|edit|mono|stereo).*$/, ''); }, self = sk(tid), seen = new Set([self]);
   for (const id of VIS) {
     if (id === tid) continue; const kb = kbOf(id); if (!kb) continue;
+    const key = sk(id); if (seen.has(key)) continue; seen.add(key);   // the same song in another crate isn't a match, and shows once
     const lb = likeBoost(id); if (only && !lb) continue;
     const kr = keyRel(me.k, kb.k); if (kr > 4) continue;
     const t = tempoOff(me.b, kb.b), st = hasStems(id), why = [keyWord(me.k, kb.k), t.pct ? `${t.pct > 0 ? '+' : ''}${t.pct}% tempo${t.dbl ? ' (double time)' : ''}` : 'same tempo'];
