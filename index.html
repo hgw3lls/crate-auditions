@@ -231,7 +231,12 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 .smrow{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:0 16px 10px}
 .smclock{font:900 18px var(--mono);letter-spacing:0} .smpair{display:flex} .smpair .btn{border-right:0} .smt{width:86px;font-family:var(--mono);font-weight:800;text-align:center} .smt[aria-invalid]{border-color:var(--warn);color:var(--warn)} .smk-k .chip{flex:1;padding-left:6px;padding-right:6px;font-size:12px} #so-t{font-size:clamp(28px,8vw,44px);line-height:1} .btn:disabled{opacity:.35;cursor:default}
 .smk .chips{padding:0 16px 10px} .smk form{padding:0 16px 6px;gap:8px;flex-wrap:wrap} .smk form input{flex:1 1 180px}
-a.btn{text-decoration:none} #cue-res{margin:0 -16px} #cue-res:empty{display:none} .cued{padding:12px 0 14px;border-bottom:3px solid var(--fg)} .cued .inl,.cued .acts{padding:0 16px 10px} .cued .acts{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:0}
+a.btn{text-decoration:none}
+.layed{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 16px 10px} .layed .lbl{width:72px;flex:none} .seg{display:flex} .seg .btn+.btn{border-left:0} .btn[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+h2.lay{display:flex;justify-content:space-between;align-items:baseline}
+.tl{position:relative;height:58px;margin:8px 16px;border:3px solid var(--fg)} .tlb{position:absolute;height:26px;padding:0 4px;border:0;border-right:2px solid var(--bg);background:var(--fg);color:var(--bg);font:800 12px/26px var(--mono);text-align:left;overflow:hidden;cursor:pointer}
+.tlb.st{background:repeating-linear-gradient(45deg,var(--fg) 0 4px,transparent 4px 7px);color:var(--fg)} .tlb.st span{background:var(--bg);padding:0 2px} .tlb.nofile{background:transparent;color:var(--fg);outline:2px dashed var(--fg);outline-offset:-2px}
+#tl-head{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--warn);pointer-events:none} .lay-acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:0 16px 16px} #cue-res{margin:0 -16px} #cue-res:empty{display:none} .cued{padding:12px 0 14px;border-bottom:3px solid var(--fg)} .cued .inl,.cued .acts{padding:0 16px 10px} .cued .acts{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:0}
 .smp{display:flex;align-items:stretch} .smp>.row{flex:1;min-width:0;gap:10px} .smp.on{background:var(--fg);color:var(--bg)} .smp .pi{flex:none;display:grid;place-items:center;width:20px}
 .djb{border-top:3px solid var(--fg)}
 .djm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 16px 12px 52px;border-bottom:1px solid var(--fg);font-weight:800}
@@ -384,6 +389,7 @@ const S = { mode: 'boot', loading: true, slow: false, readonly: false, connFail:
   tab: 'crates', crateId: null, plId: null, filter: 'all', setId: null, q: '', cq: '', gf: 'all',   // q, gf: search and quick filter across all crates; cq, filter: inside one crate
   audLen: +(ls.get('ca:audLen') || 30), shuffle: ls.get('ca:shuffle') === '1', auto: ls.get('ca:auto') !== '0', playMode: ls.get('ca:mode') === 'full' ? 'full' : 'audition' };
 const Files = new Map();            // track id -> File (this device only)
+const StemFiles = new Map();        // track id -> {vox, instr}: the song's vocal and instrumental stems on this device
 const NOMARK = Object.freeze({});
 let TI = new Map(), LS = [], CONN = null, HASY = false, VIS = new Set(), NTIDS = new Set(), YTI = new Map();   // NTIDS: songs that notes in Notes are about; YTI: YouTube id -> track   // VIS: tracks switched on, in crates switched on
 const WHO = [['lt', 'T'], ['lm', 'M']];   // the two listeners; anyone added before stays listed
@@ -1217,9 +1223,8 @@ function smTry() { const a = parseT(SM.a), b = parseT(SM.b); if (a == null) retu
    cues/{id} = {name, at, by, items: {k: {pos, tid, a, b, note, by, at}}}; a and b are seconds and may be missing (the whole song).
    Each cue keeps its own times, so a later layered audition can start one cue while another plays without changing this. */
 const cueSheets = () => Object.entries(S.data.cues || {}).filter(([, c]) => c && c.name).map(([id, c]) => ({id, name: String(c.name), at: c.at || 0, items: c.items || {}})).sort((a, b) => a.at - b.at);
-const cueItems = sh => Object.entries(sh?.items || {}).filter(([, v]) => v && TI.has(v.tid)).map(([k, v]) => ({k, tid: v.tid, a: typeof v.a === 'number' ? v.a : null, b: typeof v.b === 'number' ? v.b : null, note: String(v.note || ''), pos: v.pos || 0})).sort((x, y) => x.pos - y.pos || natcmp(x.k, y.k));
+const cueItems = sh => Object.entries(sh?.items || {}).filter(([, v]) => v && TI.has(v.tid)).map(([k, v]) => ({k, tid: v.tid, a: typeof v.a === 'number' ? v.a : null, b: typeof v.b === 'number' ? v.b : null, note: String(v.note || ''), pos: v.pos || 0, ov: +v.ov || 0, fx: v.fx === 'layer' ? 'layer' : 'fade', part: v.part === 'vox' || v.part === 'instr' ? v.part : '', sync: !!v.sync})).sort((x, y) => x.pos - y.pos || natcmp(x.k, y.k));
 const cueTime = d => d < 3600 ? fmt(Math.round(d)) : fmtLong(d);   // a short sheet reads 1:12, not 1 min
-const cueLen = c => { const d = TI.get(c.tid)?.t.d || 0, a = c.a ?? 0, b = c.b ?? d; return b > a ? b - a : 0; };
 let cuePending = null;   // what the cue sheet picker adds: {tid, a, b, note}
 function cueAdd(sid, item) {
   const sh = cueSheets().find(s => s.id === sid); if (!sh || !needMe()) return;
@@ -1231,6 +1236,7 @@ async function cueNew(first) { if (!needMe()) return null; const n = await askTe
 function cuePickHTML() { const ss = cueSheets(); return ss.map(s => `<button class="mi" data-act="cue-pick" data-c="${esc(s.id)}"><span>${esc(s.name)}</span><span class="sm">${plural(cueItems(s).length, 'cue')}</span></button>`).join('') + `<button class="mi" data-act="cue-pick-new"><span>+ New cue sheet</span></button>`; }
 function openCuePick(item) { cuePending = item; const e = TI.get(item.tid); $('#cp-what').textContent = tname(e.t) + (item.a != null ? ` · ${fmtT(item.a)}–${fmtT(item.b)}` : ''); setHTML($('#cp-list'), cuePickHTML()); openDlg('d-cuepick'); }
 function playCue(sid, i) {
+  if (LP.on) layerStop(true);
   const sh = cueSheets().find(s => s.id === sid), list = cueItems(sh), c = list[i]; if (!c) { P.cueRun = null; return; }
   playSample({tid: c.tid, a: c.a ?? 0, b: c.b ?? 1e9}); P.cueRun = {sid, i, k: c.k};
 }
@@ -1239,33 +1245,107 @@ function drawCues() {
   ensure('cues', `<div class="head"><h1>Cue sheets</h1><p class="sm" id="cs-sub"></p><div class="acts"><button class="btn" data-act="cue-new" data-fk="cs-n">+ New cue sheet</button></div></div><ul class="list" id="cs-list"></ul>`);
   const ss = cueSheets();
   $('#cs-sub').textContent = ss.length ? '' : 'Songs in order, each with an in and out point and a note. Play one to hear it through.';
-  setHTML($('#cs-list'), ss.map(s => { const it = cueItems(s), d = it.reduce((a, c) => a + cueLen(c), 0); return `<li><a class="row" href="#cue-${encodeURIComponent(s.id)}"><span class="g"><span class="tn">${esc(s.name)}</span><span class="sm">${[plural(it.length, 'cue'), d ? cueTime(d) : ''].filter(Boolean).join(' · ')}</span></span></a></li>`; }).join('') || '');
+  setHTML($('#cs-list'), ss.map(s => { const it = cueItems(s), d = it.length ? layerPlan(s).total : 0; return `<li><a class="row" href="#cue-${encodeURIComponent(s.id)}"><span class="g"><span class="tn">${esc(s.name)}</span><span class="sm">${[plural(it.length, 'cue'), d ? cueTime(d) : ''].filter(Boolean).join(' · ')}</span></span></a></li>`; }).join('') || '');
 }
 function cueRowHTML(sh, c, i, prev) {
   const e = TI.get(c.tid), t = e.t, kb = kbOf(c.tid), pk = prev && kbOf(prev.tid), run = P.cueRun?.sid === sh.id && P.cueRun?.k === c.k && P.id === c.tid, open = S.cueEd === c.k, k = esc(c.k);
   const mix = pk && kb && !keyJump(pk.k, kb.k) && !tempoJump(pk.b, kb.b);
+  const lay = [c.part === 'vox' ? 'vocal' : c.part === 'instr' ? 'beat' : '', i && c.ov ? `in ${fmtT(c.ov)} early, ${c.fx === 'layer' ? 'layered' : 'crossfade'}` : '', i && c.sync ? 'tempo matched' : ''].filter(Boolean).join(', ');
   const span = c.a != null || c.b != null ? `${fmtT(c.a ?? 0)}–${c.b != null ? fmtT(c.b) : 'end'}` : 'whole song';
   const here = P.id === c.tid && P.mode;
-  return `<li class="t dj cue${run ? ' on' : ''}" data-k="${k}"><button class="row" data-act="cue-play" data-i="${i}" data-fk="cp${k}"><span class="dn">${i + 1}</span><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), span, c.note ? esc(c.note) : ''].filter(Boolean).join(' · ')}${mix ? ` <span class="tag jw" title="Key and tempo fit the cue before">↔ mixes</span>` : ''}</span></span>${kb ? `<span class="kb"><b>${esc(kb.k)}</b><span>${kb.b}</span></span>` : ''}</button><button class="hop" data-act="cue-ed" data-k="${k}" aria-expanded="${open}" aria-label="Edit cue ${i + 1}" data-fk="ce${k}">${open ? '×' : '⋯'}</button></li>` +
+  return `<li class="t dj cue${run ? ' on' : ''}" data-k="${k}"><button class="row" data-act="cue-play" data-i="${i}" data-fk="cp${k}"><span class="dn">${i + 1}</span><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), span, lay, c.note ? esc(c.note) : ''].filter(Boolean).join(' · ')}${mix ? ` <span class="tag jw" title="Key and tempo fit the cue before">↔ mixes</span>` : ''}</span></span>${kb ? `<span class="kb"><b>${esc(kb.k)}</b><span>${kb.b}</span></span>` : ''}</button><button class="hop" data-act="cue-ed" data-k="${k}" aria-expanded="${open}" aria-label="Edit cue ${i + 1}" data-fk="ce${k}">${open ? '×' : '⋯'}</button></li>` +
     (open ? `<li class="cued"><div class="smrow">${[['a', 'In'], ['b', 'Out']].map(([w, n]) => `<span class="smpair"><button class="btn" data-act="cue-now" data-k="${k}" data-w="${w}" data-fk="cn${w}${k}"${here ? '' : ' disabled'} title="${here ? 'Set to where the song is now' : 'Play this cue to set it from the song'}">${n}</button><input class="smt" data-cue="${k}" data-w="${w}" inputmode="decimal" autocomplete="off" spellcheck="false" value="${c[w] != null ? fmtT(c[w]) : ''}" placeholder="${w === 'a' ? '0:00' : 'end'}" aria-label="${n} time" data-fk="ct${w}${k}"></span>`).join('')}</div>
+      ${layerEdHTML(sh, c, i)}
       <div class="inl"><input data-cue="${k}" data-w="note" maxlength="120" autocomplete="off" value="${esc(c.note)}" placeholder="Note, e.g. mix out on the horns" aria-label="Note" data-fk="ctn${k}"></div>
       <div class="acts"><button class="btn" data-act="cue-mv" data-k="${k}" data-d="-1" data-fk="cu${k}"${i ? '' : ' disabled'} aria-label="Move up">↑</button><button class="btn" data-act="cue-mv" data-k="${k}" data-d="1" data-fk="cd${k}" aria-label="Move down">↓</button><a class="btn" href="#song-${encodeURIComponent(c.tid)}">Song page</a><span class="sp"></span><button class="btn" data-act="cue-rm" data-k="${k}" data-fk="cr${k}">Remove</button></div></li>` : '');
+}
+function layerEdHTML(sh, c, i) {
+  const k = esc(c.k), seg = (w, opts) => `<span class="seg">${opts.map(([v, n, off]) => `<button class="btn" data-act="cue-set" data-k="${k}" data-w="${w}" data-v="${v}" aria-pressed="${(c[w] || '') === v}" data-fk="cs${w}${v}${k}"${off ? ' disabled title="No stems for this song yet"' : ''}>${n}</button>`).join('')}</span>`;
+  const st = hasStems(c.tid) || StemFiles.has(c.tid);
+  return `<div class="layed"><span class="lbl sm">Plays</span>${seg('part', [['', 'Song'], ['vox', 'Vocal', !st], ['instr', 'Beat', !st]])}</div>${i ? `
+    <div class="layed"><span class="lbl sm">Comes in</span><input class="smt" data-cue="${k}" data-w="ov" inputmode="decimal" autocomplete="off" value="${c.ov ? fmtT(c.ov) : ''}" placeholder="0:00" aria-label="How early it comes in, before the cue before ends" data-fk="cov${k}"><span class="sm">early, then</span></div>
+    <div class="layed"><span class="lbl"></span>${seg('fx', [['fade', 'Crossfade'], ['layer', 'Layer on top']])}</div>
+    <div class="layed"><span class="lbl"></span><button class="btn" data-act="cue-set" data-k="${k}" data-w="sync" data-v="1" aria-pressed="${c.sync}" data-fk="csy${k}" title="Speed this cue to the tempo of the cue before, pitch kept">Match tempo</button></div>` : ''}`;
 }
 function drawCue() {
   const sh = cueSheets().find(s => s.id === S.cueId);
   if (!sh) { ensure('cue-gone', `<div class="empty mut">${S.loading ? 'Connecting…' : 'That cue sheet was deleted. <a href="#cues">Back to Cue sheets</a>'}</div>`); return; }
   ensure('cue:' + sh.id, `<div class="head"><h1 id="cu-name"></h1><div class="facts"><p class="sm" id="cu-sub"></p><span class="pl-tools"><button class="lnk" data-act="cue-ren">Rename</button><button class="lnk" data-act="cue-del">Delete</button></span></div><div class="acts" id="cu-acts"></div></div>
     <ul class="list" id="cu-list"></ul>
+    <div id="cu-lay"></div>
     <div class="moadd"><label class="sm" for="cue-q">Add a song</label><input type="search" id="cue-q" enterkeyhint="search" autocomplete="off" placeholder="Search the crates"><ul class="list" id="cue-res"></ul></div>`);
-  const it = cueItems(sh), d = it.reduce((a, c) => a + cueLen(c), 0), running = P.cueRun?.sid === sh.id && P.mode && !E.paused();
+  const it = cueItems(sh), d = it.length ? layerPlan(sh).total : 0, running = P.cueRun?.sid === sh.id && P.mode && !E.paused();
   $('#cu-name').textContent = sh.name;
   $('#cu-sub').textContent = [plural(it.length, 'cue'), d ? cueTime(d) : ''].filter(Boolean).join(' · ');
   setHTML($('#cu-acts'), it.length ? `<button class="btn pri" data-act="${running ? 'toggle' : 'cue-play'}" data-i="0" data-fk="cu-p">${running ? IC.pause + ' Pause' : IC.play + ' Play from the top'}</button>` : '');
+  setHTML($('#cu-lay'), layerHTML(sh));
   setHTML($('#cu-list'), it.length ? it.map((c, i) => cueRowHTML(sh, c, i, it[i - 1])).join('') : `<li class="empty mut">No cues yet. Search below, or press + in the player to add the song that’s playing. Samples can be added from their ＋.</li>`);
   const qi = $('#cue-q'); if (document.activeElement !== qi && qi.value !== (S.cueq || '')) qi.value = S.cueq || '';
   const w = fold(S.cueq || '').trim().length >= 2 ? findWords(S.cueq) : [];
   const hits = w.length ? crateList().flatMap(cr => cr.tracks.filter(t => matches(t, cr.name, w)).map(t => ({t, cr}))).slice(0, 8) : [];
   setHTML($('#cue-res'), hits.map(({t, cr}) => `<li><button class="row" data-act="cue-addq" data-tid="${esc(t.id)}" data-fk="ca${esc(t.id)}"><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[esc(t.a), esc(cr.name), kbOf(t.id) ? kbOf(t.id).k + ' · ' + kbOf(t.id).b : ''].filter(Boolean).join(' · ')}</span></span><span class="sm">Add</span></button></li>`).join(''));
+}
+
+/* ---------- layered audition: a cue sheet's cues overlapping, from the files on this device ----------
+   Each cue may add: ov (seconds it starts before the cue before ends), fx ('layer': both at full volume; otherwise a crossfade
+   over the overlap), part ('vox' or 'instr': play a stem), sync (1: stretch to the tempo of the cue before, pitch kept).
+   YouTube plays one video at a time and has no stems, so layering plays your MP3s and stems, loaded with Load music. */
+const LP = {ctx: null, on: false, t0: 0, from: 0, plan: [], els: [], timers: [], raf: 0, sid: null};
+function cueSrc(c) { const st = StemFiles.get(c.tid); return c.part && st?.[c.part] ? st[c.part] : c.part ? null : Files.get(c.tid) || null; }
+function layerPlan(sh) {   // when each cue starts on the timeline, how long it lasts, and at what rate
+  const it = cueItems(sh), out = []; let end = 0, refB = null;
+  it.forEach((c, i) => {
+    const kb = kbOf(c.tid), d = TI.get(c.tid).t.d || 0, a = c.a ?? 0, b = c.b ?? (d || a + 30);
+    let rate = 1; if (c.sync && i && refB && kb) { const m = [1, 2, 0.5].reduce((x, y) => Math.abs(kb.b * y / refB - 1) < Math.abs(kb.b * x / refB - 1) ? y : x), r = refB / (kb.b * m); if (r >= 0.8 && r <= 1.25) rate = r; }
+    const len = Math.max(0.5, (b - a) / rate), prev = out[i - 1], ov = i && prev ? Math.max(0, Math.min(c.ov || 0, prev.len)) : 0;
+    const start = i ? prev.start + prev.len - ov : 0;
+    out.push({c, i, a, b, rate, len, start, ov, fade: !!(ov && c.fx !== 'layer'), src: cueSrc(c)});
+    end = Math.max(end, start + len); refB = kb ? kb.b * rate : refB;
+  });
+  out.total = end; return out;
+}
+function layerStop(quiet) {
+  LP.timers.forEach(clearTimeout); LP.timers = []; cancelAnimationFrame(LP.raf);
+  for (const x of LP.els) { try { x.el.pause(); URL.revokeObjectURL(x.el.src); x.node.disconnect(); x.g.disconnect(); } catch {} }
+  LP.els = []; const was = LP.on; LP.on = false; if (was && !quiet) render();
+}
+async function layerPlay(sh, from = 0) {
+  layerStop(true); if (P.id) stopPlayer();
+  const plan = layerPlan(sh), have = plan.filter(p => p.src);
+  if (!have.length) return toast('Load your music folder first: layering plays the files on this device.', 'warn');
+  LP.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await LP.ctx.resume();
+  LP.plan = plan; LP.sid = sh.id; LP.on = true; LP.from = from;
+  const ready = [];
+  for (const p of plan) {
+    if (!p.src || p.start + p.len <= from) continue;
+    const el = new Audio(); el.preload = 'auto'; el.src = URL.createObjectURL(p.src); el.preservesPitch = el.mozPreservesPitch = el.webkitPreservesPitch = true;
+    const node = LP.ctx.createMediaElementSource(el), g = LP.ctx.createGain(); node.connect(g).connect(LP.ctx.destination);
+    const x = {p, el, node, g}; LP.els.push(x);
+    const into = Math.max(0, from - p.start) * p.rate;
+    ready.push(new Promise(res => { el.addEventListener('loadedmetadata', () => { el.currentTime = p.a + into; el.playbackRate = p.rate; }, {once: true}); el.addEventListener('canplay', res, {once: true}); setTimeout(res, 4000); }));
+  }
+  await Promise.all(ready.slice(0, 3)); if (!LP.on) return;
+  const now = LP.ctx.currentTime; LP.t0 = now - from;
+  for (const x of LP.els) {
+    const {p, el, g} = x, at = Math.max(0, p.start - from), endAt = p.start + p.len - from;
+    const gv = g.gain; gv.setValueAtTime(p.fade && p.start >= from ? 0 : 1, now);
+    if (p.fade && p.start >= from) gv.linearRampToValueAtTime(1, now + at + p.ov);
+    const next = LP.plan[p.i + 1];   // the next cue fades this one out over its overlap
+    if (next?.fade && next.src) { gv.setValueAtTime(1, now + Math.max(0, next.start - from)); gv.linearRampToValueAtTime(0, now + Math.max(0, next.start + next.ov - from)); }
+    LP.timers.push(setTimeout(() => { if (LP.on) el.play().catch(() => {}); }, at * 1000));
+    LP.timers.push(setTimeout(() => { el.pause(); }, Math.max(0, endAt) * 1000 + 60));
+  }
+  LP.timers.push(setTimeout(() => { layerStop(); toast('End of the cue sheet.'); }, (plan.total - from) * 1000 + 300));
+  const tick = () => { if (!LP.on) return; const t = LP.ctx.currentTime - LP.t0, h = $('#tl-head'), c = $('#tl-time'); if (h) h.style.left = Math.min(100, t / LP.plan.total * 100) + '%'; if (c) c.textContent = `${fmt(t)} / ${cueTime(LP.plan.total)}`; LP.raf = requestAnimationFrame(tick); };
+  tick(); render();
+}
+function layerHTML(sh) {
+  const plan = layerPlan(sh); if (plan.length < 2) return '';
+  const T = plan.total || 1, missing = plan.filter(p => !p.src).length, on = LP.on && LP.sid === sh.id;
+  const bars = plan.map(p => `<button class="tlb${p.src ? '' : ' nofile'}${p.c.part ? ' st' : ''}" style="left:${p.start / T * 100}%;width:${Math.max(1.5, p.len / T * 100)}%;top:${(p.i % 2) * 30}px" data-act="tl-from" data-t="${p.start}" title="${esc(TI.get(p.c.tid).t.t)}${p.c.part ? ' (' + (p.c.part === 'vox' ? 'vocal' : 'beat') + ')' : ''}${p.rate !== 1 ? ` · ${Math.round((p.rate - 1) * 100)}% tempo` : ''}"><span>${p.i + 1}</span></button>`).join('');
+  return `<h2 class="sec lay">Layered <span class="sm" id="tl-time">${on ? '' : cueTime(T)}</span></h2>
+    <div class="tl" aria-label="Timeline: each cue as a bar, overlaps stacked">${bars}${on ? '<i id="tl-head"></i>' : ''}</div>
+    <div class="acts lay-acts"><button class="btn pri" data-act="${on ? 'tl-stop' : 'tl-play'}" data-fk="tl-p">${on ? '■ Stop' : IC.play + ' Play layered'}</button>${missing ? `<span class="sm mut">${missing === plan.length ? 'Load your music folder to layer: it plays the files on this device.' : plural(missing, 'cue') + ' have no file here and stay silent.'}</span>` : '<span class="sm mut">Tap a bar to start there.</span>'}</div>`;
 }
 
 /* ---------- manage: switch crates and tracks on or off for everyone. The password keeps the page out of the way; it is not security, since the page's code is public ---------- */
@@ -1364,7 +1444,7 @@ function select(tid, queue, unheardOnly, mixed) {
     }
     P.queue = queue;
   }
-  P.qi = P.queue.indexOf(tid); P.id = tid; P.sample = null; P.cueRun = null; P.full90 = false; P.armed = false; P.noBump = false; P.start = P.end = 0;
+  P.qi = P.queue.indexOf(tid); P.id = tid; P.sample = null; P.cueRun = null; if (LP.on) layerStop(true); P.full90 = false; P.armed = false; P.noBump = false; P.start = P.end = 0;
   if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
   const file = Files.get(tid), vid = file ? '' : ytOf(TI.get(tid)?.t);
   E.vol(1);
@@ -1500,7 +1580,8 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--toph', $(
 const AUDIO_RE = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|aif|aiff)$/i;
 /* A file and a listed track are the same track when their names match once case, accents, punctuation and a leading track number are ignored. */
 const nk = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
-const fileKey = base => nk(base.replace(/^\s*\d{1,3}\s*[-._)\s]\s*/, ''));
+const fileKey = base => nk(base.replace(/^\s*\d{1,2}[AB]\s*-\s*\d{2,3}\s*-\s*/i, '').replace(/\s*\[[\w-]{11}\]\s*$/, '').replace(/^\s*\d{1,3}\s*[-._)\s]\s*/, ''));   // drops a key and BPM (8A - 116 -), a YouTube id and a track number
+const STEM_RE = /^(vox|instr) - (.+)\.(wav|flac|mp3|m4a|aif|aiff)$/i;   // vox - <song file>.wav, instr - <song file>.wav, beside the song
 function keyMap(tracks) {
   const m = new Map(), put = (k, t) => { if (k && !m.has(k)) m.set(k, t); };
   for (const t of tracks) { if (t.a) { put(nk(t.a + t.t), t); put(nk(t.t + t.a), t); } else put(fileKey(t.t), t); }
@@ -1555,27 +1636,31 @@ function importList(text) {   // a CSV track list: crate, position, section, yea
 }
 function ingest(entries, looseName) {
   if (S.loading || S.mode === 'boot') { toast('Still connecting. Try again in a moment.', 'warn'); return; }
-  const groups = new Map();
+  const groups = new Map(), stems = [];
   for (const {file, rel} of entries) {
     if (file.name.startsWith('.') || !AUDIO_RE.test(file.name)) continue;
+    const sm = file.name.normalize('NFC').match(STEM_RE); if (sm) { stems.push({kind: sm[1].toLowerCase(), base: sm[2], file}); continue; }   // a stem belongs to its song, it isn't a track
     const parts = rel.split('/').filter(Boolean); parts.pop();
     const crate = crateName(parts.length >= 2 ? parts.slice(1).join(' / ') : parts.length === 1 ? parts[0] : (looseName || 'Loose tracks'));
     if (!groups.has(crate)) groups.set(crate, []); groups.get(crate).push(file);
   }
-  if (!groups.size) { toast('No audio files were found there.', 'warn'); return; }
-  let nt = 0, total = 0;
+  if (!groups.size && !stems.length) { toast('No audio files were found there.', 'warn'); return; }
+  let nt = 0, total = 0; const baseTid = new Map();
   for (const [name, files] of groups) {
     const cid = hid('c', name), cur = S.data.crates[cid], tracks = cur ? (cur.tracks || []).map(t => ({...t})) : [], byId = new Map(tracks.map(t => [t.id, t])), km = keyMap(tracks);
     files.sort((a, b) => natcmp(a.name, b.name)); let dirty = !cur;
     for (const f of files) {
       const base = f.name.replace(/\.[^.]+$/, '').normalize('NFC'), fname = f.name.normalize('NFC').slice(0, 220), tid = hid('t', name + '/' + base); total++;
-      const hit = byId.get(tid) || km.get(fileKey(base)) || km.get(nk(base));
-      if (hit) { Files.set(hit.id, f); if (!hit.f) { hit.f = fname; dirty = true; } continue; }
-      const t = {id: tid, t: base.slice(0, 200), f: fname}; byId.set(tid, t); tracks.push(t); Files.set(tid, f); nt++; dirty = true;
+      const yt = base.match(/\[([\w-]{11})\]\s*$/)?.[1], yh = yt && YTI.get(yt);   // the YouTube id in the name finds the track wherever it is
+      if (yh && !byId.has(yh)) { Files.set(yh, f); baseTid.set(nk(base), yh); continue; }
+      const hit = (yh && byId.get(yh)) || byId.get(tid) || km.get(fileKey(base)) || km.get(nk(base));
+      if (hit) { Files.set(hit.id, f); baseTid.set(nk(base), hit.id); if (!hit.f) { hit.f = fname; dirty = true; } continue; }
+      const t = {id: tid, t: base.slice(0, 200), f: fname}; byId.set(tid, t); tracks.push(t); Files.set(tid, f); baseTid.set(nk(base), tid); nt++; dirty = true;
     }
-    if (dirty) commit('crates/' + cid, 'set', {...cur, name: cur?.src ? cur.name : name, tracks, at: cur?.at || Date.now()});
+    if (dirty && tracks.length) commit('crates/' + cid, 'set', {...cur, name: cur?.src ? cur.name : name, tracks, at: cur?.at || Date.now()});   // files that all found their songs in other crates make no new one
   }
-  toast(`Audio ready for ${total} track${total === 1 ? '' : 's'}` + (nt ? `, ${nt} new.` : '.'));
+  let ns = 0; for (const x of stems) { const tid = baseTid.get(nk(x.base)) || YTI.get(x.base.match(/\[([\w-]{11})\]\s*$/)?.[1]); /* its song in this load, or found by its YouTube id */ if (!tid) continue; const o = StemFiles.get(tid) || {}; if (!o[x.kind]) ns++; o[x.kind] = x.file; StemFiles.set(tid, o); }
+  toast(`Audio ready for ${total} track${total === 1 ? '' : 's'}` + (nt ? `, ${nt} new` : '') + (ns ? `, ${ns} stems` : '') + '.');
   closeDlg('d-load'); render();
   if (!S.me) openWho();
   scanDurations();
@@ -1877,6 +1962,11 @@ const ACT = {
   'smp-cue': el => { const x = smpList().find(v => v.id === el.dataset.s); if (x) openCuePick({tid: x.tid, a: x.a, b: x.b, note: x.label}); },
   'cue-play': el => { const sh = cueSheets().find(s => s.id === S.cueId); if (!sh) return; const i = +el.dataset.i || 0, c = cueItems(sh)[i];
     if (P.cueRun?.sid === sh.id && P.cueRun.k === c?.k && P.id === c.tid && P.mode) return toggle(); playCue(sh.id, i); },
+  'cue-set': el => { const w = el.dataset.w, sh = cueSheets().find(s => s.id === S.cueId), c = sh && cueItems(sh).find(x => x.k === el.dataset.k); if (!c) return;
+    const v = w === 'sync' ? !c.sync : el.dataset.v; commit('cues/' + sh.id, 'patch', {items: {[c.k]: {[w]: v}}}); },
+  'tl-play': () => { const sh = cueSheets().find(s => s.id === S.cueId); if (sh) layerPlay(sh, 0); },
+  'tl-stop': () => layerStop(),
+  'tl-from': el => { const sh = cueSheets().find(s => s.id === S.cueId); if (sh) layerPlay(sh, +el.dataset.t || 0); },
   'cue-ed': el => { S.cueEd = S.cueEd === el.dataset.k ? null : el.dataset.k; render(); },
   'cue-now': el => { const sh = cueSheets().find(s => s.id === S.cueId), c = sh && cueItems(sh).find(x => x.k === el.dataset.k); if (!c || P.id !== c.tid || !P.mode) return;
     commit('cues/' + sh.id, 'patch', {items: {[c.k]: {[el.dataset.w]: Math.round(E.time() * 10) / 10}}}); },
@@ -1912,6 +2002,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { const k = e.target.dataset?.cue; if (!k || !S.cueId) return;   // a cue's in, out or note, saved when you leave the field
   const w = e.target.dataset.w, v = e.target.value.trim();
   if (w === 'note') return commit('cues/' + S.cueId, 'patch', {items: {[k]: {note: v}}});
+  if (w === 'ov') { const t = v ? parseT(v) : 0; if (t == null) { e.target.setAttribute('aria-invalid', 'true'); return toast('Type how early it comes in, like 8 or 0:16', 'warn'); } e.target.removeAttribute('aria-invalid'); e.target.value = t ? fmtT(t) : ''; return commit('cues/' + S.cueId, 'patch', {items: {[k]: {ov: t}}}); }
   const t = v ? parseT(v) : null; if (v && t == null) { e.target.setAttribute('aria-invalid', 'true'); return toast('Type a time like 1:25 or 85.2', 'warn'); }
   e.target.removeAttribute('aria-invalid'); e.target.value = t == null ? '' : fmtT(t); commit('cues/' + S.cueId, 'patch', {items: {[k]: {[w]: t}}}); });
 document.addEventListener('change', e => { if (e.target.id !== 'sm-a' && e.target.id !== 'sm-b') return;   // a typed time is tidied once you leave the field
