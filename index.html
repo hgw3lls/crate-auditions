@@ -669,7 +669,7 @@ function drawCrates() {
   const o = otherWho(), nc = o ? catchIds().length : 0;
   setHTML($('#v'), `<div class="mix"><button class="btn pri" data-act="shuffle" data-fk="mix">${IC.shuffle} Shuffle all</button><span class="sm mut">${unAll ? `${unAll} unheard, mixed from ${unC} crate${unC === 1 ? '' : 's'}` : 'Everything heard. Shuffle plays it all again.'}</span></div>` +
     (nc ? `<div class="mix catch"><button class="btn" data-act="catchup" data-fk="cu">${IC.play} Catch up</button><span class="sm">${plural(nc, 'song')} ${esc(o.name)} likes that you haven’t heard yet</span></div>` : '') + `<ul class="list">` + cl.map(c => { const n = c.tracks.length, ms = stats(c, S.me);
-    const tal = LS.map(l => { const s = stats(c, l.id); return s.up || s.down || s.star ? ` <span style="color:${l.color}">▲${s.up} ▼${s.down} ★${s.star}</span>` : ''; }).join('');
+    const tal = LS.map(l => { const s = stats(c, l.id); return s.up || s.down || s.star ? ` <span style="color:${l.color}">${[s.up ? '▲' + s.up : '', s.down ? '▼' + s.down : '', s.star ? '★' + s.star : ''].filter(Boolean).join(' ')}</span>` : ''; }).join('');   // only the counts that aren't zero
     const both = c.tracks.filter(t => WHO.every(([id]) => { const m = mk(id, t.id); return m.v === 1 || m.s; })).length;
     return `<li><a class="row" href="#crate-${encodeURIComponent(c.id)}"><span class="g"><span class="cn">${esc(c.name)}</span><span class="sm mut">${ms.heard}/${n} heard${both ? ` · <b>${both} both like</b>` : ''}${tal ? ' ·' + tal : ''}</span><span class="bar"><i style="width:${n ? Math.round(ms.heard / n * 100) : 0}%"></i></span></span></a></li>`; }).join('') + `</ul>`);
 }
