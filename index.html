@@ -229,7 +229,7 @@ select{width:100%;border:2px solid var(--fg);background:var(--bg);color:var(--fg
 .mnote{padding:0 16px 8px} #so-only{padding-top:14px}
 .smk{border-bottom:3px solid var(--fg);padding-bottom:12px} .smk:empty{display:none} .smk .sec{border:0;display:flex;justify-content:space-between;align-items:baseline}
 .smrow{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:0 16px 10px}
-.smclock{font:900 18px var(--mono);letter-spacing:0} .smrow .btn b{font-family:var(--mono);margin-left:6px} .smrow .btn.set{background:var(--fg);color:var(--bg)} .smk-k .chip{flex:1;padding-left:6px;padding-right:6px;font-size:12px} #so-t{font-size:clamp(28px,8vw,44px);line-height:1} .btn:disabled{opacity:.35;cursor:default}
+.smclock{font:900 18px var(--mono);letter-spacing:0} .smpair{display:flex} .smpair .btn{border-right:0} .smt{width:86px;font-family:var(--mono);font-weight:800;text-align:center} .smt[aria-invalid]{border-color:var(--warn);color:var(--warn)} .smk-k .chip{flex:1;padding-left:6px;padding-right:6px;font-size:12px} #so-t{font-size:clamp(28px,8vw,44px);line-height:1} .btn:disabled{opacity:.35;cursor:default}
 .smk .chips{padding:0 16px 10px} .smk form{padding:0 16px 6px;gap:8px;flex-wrap:wrap} .smk form input{flex:1 1 180px}
 .smp{display:flex;align-items:stretch} .smp>.row{flex:1;min-width:0;gap:10px} .smp.on{background:var(--fg);color:var(--bg)} .smp .pi{flex:none;display:grid;place-items:center;width:20px}
 .djb{border-top:3px solid var(--fg)}
@@ -1139,7 +1139,7 @@ function mrowHTML(r) {
   const e = TI.get(r.id), t = e.t, on = t.id === P.id, id = esc(t.id);
   return `<li class="t dj${on ? ' on' : ''}" data-t="${id}"><button class="row" data-act="pick" data-fk="m${id}"${on ? ' aria-current="true"' : ''}><span class="g"><span class="tn">${esc(t.t)}</span><span class="sm">${[t.a, ...r.why].filter(Boolean).map(esc).join(' · ')}</span></span><span class="mk">${marksHTML(t.id)}</span><span class="kb"><b>${esc(r.kb.k)}</b><span>${r.kb.b}</span></span></button><a class="hop" href="#song-${encodeURIComponent(t.id)}" aria-label="Matches for ${esc(t.t)}" data-fk="h${id}">›</a></li>`;
 }
-const parseT = v => { const m = String(v).trim().match(/^(?:(\d+):)?(\d{1,2}(?:\.\d)?)$/); return m ? (+m[1] || 0) * 60 + +m[2] : null; };
+const parseT = v => { const m = String(v).trim().match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); if (!m || (m[1] && +m[2] >= 60)) return null; return Math.round(((+m[1] || 0) * 60 + +m[2]) * 10) / 10; };   // 1:25, 1:25.2 or 85.2
 const fmtT = s => s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}${s % 1 >= 0.05 ? '.' + Math.floor(s % 1 * 10) : ''}`;
 let SM = {tid: null, a: '', b: '', l: '', kind: 'vocal'};   // the sample being marked, as typed
 const smpList = () => Object.entries(S.data.samples || {}).filter(([, s]) => s && TI.has(s.tid) && s.b > s.a).map(([id, s]) => ({id, ...s, kind: s.kind || '', label: String(s.label || '')})).sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -1171,9 +1171,9 @@ function drawSong() {
   $('#so-sub').textContent = [t.a, S.data.crates[e.c]?.name, kb ? `${kb.k} · ${kb.b} BPM` : 'no key or BPM yet', hasStems(tid) ? 'stems ready' : 'no stems yet', t.d ? fmt(t.d) : ''].filter(Boolean).join(' · ');
   setHTML($('#so-acts'), `<button class="btn pri" data-act="so-play" data-fk="so-p">${here && !E.paused() ? IC.pause + ' Pause' : IC.play + ' Play'}</button>`);
   setHTML($('#so-mark'), here ? `<h2 class="sec">Mark a sample <b id="sm-now" class="smclock"></b></h2>
-      <div class="smrow"><button class="btn${SM.a ? ' set' : ''}" data-act="sm-set" data-w="a" data-fk="sm-sa" title="Set to now ( [ on a keyboard)">Start <b>${esc(SM.a || '–')}</b></button><button class="btn${SM.b ? ' set' : ''}" data-act="sm-set" data-w="b" data-fk="sm-sb" title="Set to now ( ] on a keyboard)">End <b>${esc(SM.b || '–')}</b></button>${SM.a ? `<button class="btn" data-act="sm-try" data-fk="sm-t">Preview</button>` : ''}</div>
+      <div class="smrow">${[['a', 'Start', '['], ['b', 'End', ']']].map(([w, n, k]) => `<span class="smpair"><button class="btn" data-act="sm-set" data-w="${w}" data-fk="sm-s${w}" title="Set to now (${k} on a keyboard)">${n}</button><input id="sm-${w}" class="smt" inputmode="decimal" autocomplete="off" spellcheck="false" value="${esc(SM[w])}" placeholder="0:00" aria-label="${n} time, like 1:25.2" data-fk="sm-${w}"></span>`).join('')}<button class="btn" data-act="sm-try" data-fk="sm-t"${parseT(SM.a) != null ? '' : ' disabled'}>Preview</button></div>
       <div class="chips smk-k" role="group" aria-label="Kind of sample">${SKINDS.map(([k, n]) => `<button class="chip" data-act="sm-kind" data-k="${k}" aria-pressed="${SM.kind === k}" data-fk="sk${k}">${n}</button>`).join('')}</div>
-      <form class="inl" id="sm-form"><input id="sm-l" maxlength="80" autocomplete="off" value="${esc(SM.l)}" placeholder="Label, e.g. a cappella chorus" aria-label="Sample label" data-fk="sm-l"><button class="btn pri" type="submit" data-fk="sm-s"${SM.a && SM.b ? '' : ' disabled'}>Save</button></form>` : '');
+      <form class="inl" id="sm-form"><input id="sm-l" maxlength="80" autocomplete="off" value="${esc(SM.l)}" placeholder="Label, e.g. a cappella chorus" aria-label="Sample label" data-fk="sm-l"><button class="btn pri" type="submit" data-fk="sm-s"${parseT(SM.a) != null && parseT(SM.b) != null ? '' : ' disabled'}>Save</button></form>` : '');
   const ss = smpList().filter(s => s.tid === tid);
   setHTML($('#so-smp'), ss.length ? `<li class="sec">Samples from this song</li>` + ss.map(s => smpRowHTML(s, false)).join('') : '');
   const only = ls.get('ca:monly') === '1';
@@ -1201,6 +1201,7 @@ async function smSave() {
   commit('samples/' + rid('s'), 'set', {tid: SM.tid, a: Math.round(a * 10) / 10, b: Math.round(b * 10) / 10, kind: SM.kind, label: SM.l.trim(), by: S.me, at: Date.now()});
   SM.a = SM.b = SM.l = ''; toast('Sample saved.'); render();
 }
+function smButtons() { const a = parseT(SM.a), b = parseT(SM.b), sv = $('#sm-form [type=submit]'), tr = $('[data-act="sm-try"]'); if (sv) sv.disabled = a == null || b == null; if (tr) tr.disabled = a == null; }
 function smSet(w) { if (P.id !== S.songId || !P.mode) return; if (P.mode === 'audition' && !P.sample) keepListening(); SM[w] = fmtT(Math.round(E.time() * 10) / 10); if (w === 'a' && parseT(SM.b) != null && parseT(SM.b) <= parseT(SM.a)) SM.b = ''; render(); }
 function smTry() { const a = parseT(SM.a), b = parseT(SM.b); if (a == null) return toast('Set a start first.', 'warn'); playSample({tid: SM.tid, a, b: b != null && b > a ? b : Math.min(a + 10, E.dur() || a + 10)}); }
 
@@ -1826,6 +1827,10 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const fn = ACT[el.dataset.act]; if (fn) fn(el, el.closest('[data-t]')?.dataset.t);
 });
+document.addEventListener('change', e => { if (e.target.id !== 'sm-a' && e.target.id !== 'sm-b') return;   // a typed time is tidied once you leave the field
+  const v = e.target.value.trim(), t = parseT(v), w = e.target.id.slice(3);
+  if (!v) { SM[w] = ''; } else if (t == null) { e.target.setAttribute('aria-invalid', 'true'); return toast('Type a time like 1:25 or 85.2', 'warn'); } else SM[w] = fmtT(t);
+  e.target.value = SM[w]; e.target.removeAttribute('aria-invalid'); smButtons(); render(); });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'auto') { S.auto = t.checked; ls.set('ca:auto', S.auto ? '1' : '0'); }
@@ -1842,7 +1847,7 @@ document.addEventListener('input', e => { if (e.target.id === 'q' || e.target.id
   if (e.target.id === 'ne-tq') { S.neq = e.target.value; render(); return; }
   if (e.target.id === 'mo-q') { S.moq = e.target.value; render(); return; }
   if (e.target.id === 'sa-q') { S.sq = e.target.value; render(); return; }
-  if (e.target.id === 'sm-a' || e.target.id === 'sm-b' || e.target.id === 'sm-l') { SM[e.target.id.slice(3)] = e.target.value; return; }
+  if (e.target.id === 'sm-a' || e.target.id === 'sm-b' || e.target.id === 'sm-l') { SM[e.target.id.slice(3)] = e.target.value; smButtons(); return; }
   if (e.target.id === 'ne-body') render();   // the link buttons follow the typing if (e.target.id === 'note-mine') { if (!needMe()) return; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 900); }
   const id = e.target.id; if (NSAVE[id]) { if (!needMe()) return; clearTimeout(NT[id]); NT[id] = setTimeout(() => saveNow(id), 900); } });
 document.addEventListener('focusout', e => { if (e.target.id === 'note-mine') saveNote(); if (NSAVE[e.target.id]) saveNow(e.target.id); });
