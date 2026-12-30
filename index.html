@@ -1293,6 +1293,7 @@ function drawCue() {
    over the overlap), part ('vox' or 'instr': play a stem), sync (1: stretch to the tempo of the cue before, pitch kept).
    YouTube plays one video at a time and has no stems, so layering plays your MP3s and stems, loaded with Load music. */
 const LP = {ctx: null, on: false, t0: 0, from: 0, plan: [], els: [], timers: [], raf: 0, sid: null};
+const STEM_LAG = 1105 / 44100;   // the stems start 1105 samples (the MP3 encoder's delay) after their song: same in every crate
 function cueSrc(c) { const st = StemFiles.get(c.tid); return c.part && st?.[c.part] ? st[c.part] : c.part ? null : Files.get(c.tid) || null; }
 const keyUp = (k, st) => { const c = camelot(k); return c ? (((c.n - 1 + 7 * st) % 12 + 12) % 12 + 1) + c.l : k; };   // a semitone up is 7 steps round the Camelot wheel
 function keyShift(k, ref) {   // fewest semitones (-6..+6) that put k in ref's key, its relative, or one step away in the same mode
@@ -1418,7 +1419,7 @@ async function layerPlay(sh, from = 0) {
     g.connect(LP.ctx.destination);
     const x = {p, el, node, ps, g}; LP.els.push(x);
     const into = Math.max(0, from - p.start) * p.rate;
-    ready.push(new Promise(res => { el.addEventListener('loadedmetadata', () => { el.currentTime = p.a + into; el.playbackRate = p.rate; }, {once: true}); el.addEventListener('canplay', res, {once: true}); setTimeout(res, 4000); }));
+    ready.push(new Promise(res => { el.addEventListener('loadedmetadata', () => { el.currentTime = p.a + into + (p.c.part ? STEM_LAG : 0); el.playbackRate = p.rate; }, {once: true}); el.addEventListener('canplay', res, {once: true}); setTimeout(res, 4000); }));
   }
   await Promise.all(ready.slice(0, 3)); if (!LP.on) return;
   const now = LP.ctx.currentTime; LP.t0 = now - from;
@@ -1497,10 +1498,11 @@ async function alsExport(sh) {
   const P = plan[0].bpm ? plan[0].bpm * plan[0].rate : 120;
   // clip beats for a second of the file: a locked cue follows its grid beat for beat (drift and all), the rest play straight
   for (const p of plan) { const dur = GDUR.get(p.c.tid) || TI.get(p.c.tid).t.d || p.b + 8; p.dur = dur;
-    if (p.lock) { const k0 = Math.floor(beatOf(p.g, 0)); p.cb = sec => { const x = (beatOf(p.g, sec) - k0) * p.mul; return Math.abs(x - Math.round(x)) < 0.01 ? Math.round(x) : x; };   /* a downbeat is a whole beat */ const mk = [[0, p.cb(0)]];
-      for (let n = Math.ceil((beatOf(p.g, 0) - p.g.bar) / 4); ; n++) { const t = tAt(p.g, p.g.bar + 4 * n); if (t >= dur) break; if (t > mk[mk.length - 1][0] + 0.05) mk.push([t, (p.g.bar + 4 * n - k0) * p.mul]); }
-      mk.push([dur, p.cb(dur)]); p.marks = mk; }
-    else { const k = P / 60 / p.rate; p.cb = sec => sec * k; p.marks = [[0, 0], [dur, dur * k]]; } }
+    const lag = p.c.part ? STEM_LAG : 0;   // a stem file's second s is the song's second s - lag
+    if (p.lock) { const k0 = Math.floor(beatOf(p.g, 0)); p.cb = sec => { const x = (beatOf(p.g, sec) - k0) * p.mul; return Math.abs(x - Math.round(x)) < 0.01 ? Math.round(x) : x; };   /* a downbeat is a whole beat */ const mk = [[0, p.cb(-lag)]];
+      for (let n = Math.ceil((beatOf(p.g, 0) - p.g.bar) / 4); ; n++) { const t = tAt(p.g, p.g.bar + 4 * n); if (t >= dur) break; if (t + lag > mk[mk.length - 1][0] + 0.05) mk.push([t + lag, (p.g.bar + 4 * n - k0) * p.mul]); }
+      mk.push([dur + lag, p.cb(dur)]); p.marks = mk; }
+    else { const k = P / 60 / p.rate; p.cb = sec => sec * k; p.marks = [[lag, 0], [dur + lag, dur * k]]; } }   /* no warp marker before beat 0 */
   plan.forEach((p, i) => { const q = plan[i - 1]; p.sb = i ? q.sb + q.cb(q.a + (p.start - q.start) * q.rate) - q.cb(q.a) : 0; p.eb = p.sb + p.cb(p.b) - p.cb(p.a); });
   const lanes = new Map(), laneEnd = {};
   let cid = 0;
@@ -1524,7 +1526,7 @@ async function alsExport(sh) {
     const gr = el(c, 'Grid'); for (const [tg, x] of [['FixedNumerator', 1], ['FixedDenominator', 16], ['GridIntervalPixel', 20], ['Ntoles', 2], ['SnapToGrid', true], ['Fixed', false]]) v(gr, tg, x);
     v(c, 'FreezeStart', 0); v(c, 'FreezeEnd', 0); v(c, 'IsWarped', true); v(c, 'TakeId', 0); v(c, 'IsInKey', false); const si = el(c, 'ScaleInformation'); v(si, 'Root', 0); v(si, 'Name', 0);
     const sr = el(c, 'SampleRef'), fr = el(sr, 'FileRef'); v(fr, 'RelativePathType', 0); v(fr, 'RelativePath', ''); v(fr, 'Path', path); v(fr, 'Type', 1); v(fr, 'LivePackName', ''); v(fr, 'LivePackId', ''); v(fr, 'OriginalFileSize', f ? f.size : 0); v(fr, 'OriginalCrc', 0);
-    v(sr, 'LastModDate', f ? Math.floor(f.lastModified / 1000) : 0); el(sr, 'SourceContext'); v(sr, 'SampleUsageHint', 0); v(sr, 'DefaultDuration', Math.round(dur * 44100)); v(sr, 'DefaultSampleRate', 44100); v(sr, 'SamplesToAutoWarp', 0);
+    v(sr, 'LastModDate', f ? Math.floor(f.lastModified / 1000) : 0); el(sr, 'SourceContext'); v(sr, 'SampleUsageHint', 0); v(sr, 'DefaultDuration', Math.round((dur + (p.c.part ? STEM_LAG + 0.0153 : 0)) * 44100));   // a stem also runs 676 samples longer at the end v(sr, 'DefaultSampleRate', 44100); v(sr, 'SamplesToAutoWarp', 0);
     const on = el(c, 'Onsets'); el(on, 'UserOnsets'); v(on, 'HasUserOnsets', false);
     for (const [tg, x] of [['WarpMode', 6], ['GranularityTones', 30], ['GranularityTexture', 65], ['FluctuationTexture', 25], ['TransientResolution', 6], ['TransientLoopMode', 2], ['TransientEnvelope', 100], ['ComplexProFormants', 100], ['ComplexProEnvelope', 128], ['Sync', true], ['HiQ', true], ['Fade', true]]) v(c, tg, x);
     const fd = el(c, 'Fades'); for (const [tg, x] of [['FadeInLength', fin], ['FadeOutLength', fout], ['ClipFadesAreInitialized', true], ['CrossfadeInState', 0], ['FadeInCurveSkew', 0], ['FadeInCurveSlope', 0], ['FadeOutCurveSkew', 0], ['FadeOutCurveSlope', 0], ['IsDefaultFadeIn', !fin], ['IsDefaultFadeOut', !fout]]) v(fd, tg, x);
